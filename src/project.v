@@ -1,27 +1,119 @@
 /*
- * Copyright (c) 2024 Your Name
+ * Weft: a small reprogrammable LUT fabric for protocol emulation on Tiny Tapeout.
+ * See docs/architecture.md. The fabric itself is generated: src/weft_fabric.v.
  * SPDX-License-Identifier: Apache-2.0
  */
-
 `default_nettype none
 
-module tt_um_example (
-    input  wire [7:0] ui_in,    // Dedicated inputs
-    output wire [7:0] uo_out,   // Dedicated outputs
-    input  wire [7:0] uio_in,   // IOs: Input path
-    output wire [7:0] uio_out,  // IOs: Output path
-    output wire [7:0] uio_oe,   // IOs: Enable path (active high: 0=input, 1=output)
-    input  wire       ena,      // always 1 when the design is powered, so you can ignore it
-    input  wire       clk,      // clock
-    input  wire       rst_n     // reset_n - low to reset
+module tt_um_raunak2007_weft (
+    input  wire [7:0] ui_in,
+    output wire [7:0] uo_out,
+    input  wire [7:0] uio_in,
+    output wire [7:0] uio_out,
+    output wire [7:0] uio_oe,
+    input  wire       ena,
+    input  wire       clk,
+    input  wire       rst_n
 );
+  `include "weft_params.vh"   // WEFT_NCFG, WEFT_PORTS (generated)
+  localparam P = WEFT_PORTS;
 
-  // All output pins must be assigned. If not used, assign to 0.
-  assign uo_out  = ui_in + uio_in;  // Example: ou_out is the sum of ui_in and uio_in
-  assign uio_out = 0;
-  assign uio_oe  = 0;
+  // ---------------------------------------------------------------- host SPI port
+  wire        miso;
+  wire [6:0]  haddr;
+  wire        wr_stb, rd_pop;
+  wire [31:0] wdata;
+  reg  [31:0] rdata;
 
-  // List all unused inputs to prevent warnings
-  wire _unused = &{ena, clk, rst_n, 1'b0};
+  weft_host host (
+      .clk(clk), .rst_n(rst_n),
+      .cs_n(ui_in[4]), .sck(ui_in[5]), .mosi(ui_in[6]), .miso(miso),
+      .addr(haddr), .wr_stb(wr_stb), .wdata(wdata), .rd_pop(rd_pop), .rdata(rdata));
 
+  reg       run;
+  reg [7:0] frame_addr;
+  wire      frame_wr = wr_stb && haddr == 7'h04;
+  always @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+      run <= 1'b0; frame_addr <= 8'd0;
+    end else if (wr_stb) begin
+      case (haddr)
+        7'h01: run <= wdata[0];
+        7'h03: frame_addr <= wdata[7:0];
+        7'h04: frame_addr <= frame_addr + 8'd1;
+        default: ;
+      endcase
+    end
+  end
+  wire frst = !run;
+
+  // ---------------------------------------------------------------- configuration
+  wire [WEFT_NCFG-1:0] cfg;
+  weft_cfgmem #(.NCFG(WEFT_NCFG)) cfgmem (
+      .clk(clk), .rst_n(rst_n), .wr(frame_wr), .addr(frame_addr), .data(wdata), .cfg(cfg));
+
+  // ---------------------------------------------------------------- host byte FIFOs
+  wire [8*P-1:0] ptx_data, prx_data;
+  wire [P-1:0]   ptx_valid, ptx_pop, prx_push, prx_ready;
+  wire [P-1:0]   tx_full, tx_empty, rx_full, rx_empty;
+  wire [8*P-1:0] rx_head;
+
+  genvar p;
+  generate
+    for (p = 0; p < P; p = p + 1) begin : port
+      weft_fifo #(.WIDTH(8), .ADDR(2)) txf (
+          .clk(clk), .rst_n(rst_n), .clear(1'b0),
+          .push(wr_stb && haddr == 7'h08 + p), .wdata(wdata[7:0]),
+          .pop(ptx_pop[p]), .rdata(ptx_data[8*p +: 8]),
+          .full(tx_full[p]), .empty(tx_empty[p]), .level());
+      weft_fifo #(.WIDTH(8), .ADDR(2)) rxf (
+          .clk(clk), .rst_n(rst_n), .clear(1'b0),
+          .push(prx_push[p]), .wdata(prx_data[8*p +: 8]),
+          .pop(rd_pop && haddr == 7'h0C + p), .rdata(rx_head[8*p +: 8]),
+          .full(rx_full[p]), .empty(rx_empty[p]), .level());
+      assign ptx_valid[p] = !tx_empty[p];
+      assign prx_ready[p] = !rx_full[p];
+    end
+  endgenerate
+
+  // ---------------------------------------------------------------- pads
+  reg [7:0] ui_s1, ui_s2, uio_s1, uio_s2;
+  always @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+      ui_s1 <= 8'd0; ui_s2 <= 8'd0; uio_s1 <= 8'd0; uio_s2 <= 8'd0;
+    end else begin
+      ui_s1 <= ui_in;  ui_s2 <= ui_s1;
+      uio_s1 <= uio_in; uio_s2 <= uio_s1;
+    end
+  end
+
+  wire [22:0] pad_out;
+  wire        hirq;
+  weft_fabric fabric (
+      .clk(clk), .frst(frst), .cfg(cfg),
+      .pad_in({uio_s2, ui_s2}), .pad_out(pad_out), .hirq(hirq),
+      .ptx_data(ptx_data), .ptx_valid(ptx_valid), .ptx_pop(ptx_pop),
+      .prx_data(prx_data), .prx_push(prx_push), .prx_ready(prx_ready));
+
+  assign uo_out  = {miso, pad_out[6:0]};
+  assign uio_out = pad_out[14:7];
+  assign uio_oe  = pad_out[22:15];
+
+  // ---------------------------------------------------------------- host read mux
+  always @* begin
+    case (haddr)
+      7'h00: rdata = 32'h5745_4654;  // "WEFT"
+      7'h01: rdata = {31'd0, run};
+      7'h02: rdata = {23'd0, hirq, 4'd0, rx_full[1], rx_empty[1], tx_full[1], tx_empty[1],
+                      rx_full[0], rx_empty[0], tx_full[0], tx_empty[0]} & {32{P == 2}} |
+                     {23'd0, hirq, 4'd0, 4'd0, rx_full[0], rx_empty[0], tx_full[0], tx_empty[0]} & {32{P == 1}};
+      7'h03: rdata = {24'd0, frame_addr};
+      7'h05: rdata = WEFT_NCFG;
+      7'h0C: rdata = {24'd0, rx_head[7:0]};
+      7'h0D: rdata = {24'd0, rx_head[8*P-1 -: 8]};
+      default: rdata = 32'd0;
+    endcase
+  end
+
+  wire _unused = &{ena, tx_full, 1'b0};
 endmodule

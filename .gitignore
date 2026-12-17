@@ -11,3 +11,9 @@ test/sim_build
 test/__pycache__/
 test/results.xml
 test/gate_level_netlist.v
+build/
+.venv/
+test/sim_build/
+test/results.xml
+__pycache__/
+*.fst

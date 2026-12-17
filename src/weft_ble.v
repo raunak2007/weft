@@ -1,0 +1,50 @@
+/*
+ * Weft basic logic element: LUT4 with a full local input crossbar and an optional
+ * D flip-flop with clock enable. cfg (LSB first) = lut[15:0], in0..in3 (SEL_W each),
+ * ff, init, ce[2:0] (0: always, 1..4: timer tick 0..3, 5..7: always).
+ * While rst is high the output is forced to 0, so a partly loaded configuration can
+ * never form a running ring oscillator.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+`default_nettype none
+
+module weft_ble #(
+    parameter SEL_W = 5   // local candidates = 2**SEL_W (unused ones tied to 0)
+) (
+    input  wire                     clk,
+    input  wire                     rst,    // synchronous: q <= init
+    input  wire [3:0]               tick,
+    input  wire [(1<<SEL_W)-1:0]    cand,
+    input  wire [16+4*SEL_W+4:0]    cfg,
+    output wire                     o
+);
+  wire [15:0]      lut   = cfg[15:0];
+  wire [SEL_W-1:0] s0    = cfg[16 +: SEL_W];
+  wire [SEL_W-1:0] s1    = cfg[16 + SEL_W +: SEL_W];
+  wire [SEL_W-1:0] s2    = cfg[16 + 2*SEL_W +: SEL_W];
+  wire [SEL_W-1:0] s3    = cfg[16 + 3*SEL_W +: SEL_W];
+  wire             ffen  = cfg[16 + 4*SEL_W];
+  wire             init  = cfg[16 + 4*SEL_W + 1];
+  wire [2:0]       cesel = cfg[16 + 4*SEL_W + 2 +: 3];
+
+  wire [3:0] a = {cand[s3], cand[s2], cand[s1], cand[s0]};
+  wire       f = lut[a];
+  reg        ce;
+  always @* begin
+    case (cesel)
+      3'd1: ce = tick[0];
+      3'd2: ce = tick[1];
+      3'd3: ce = tick[2];
+      3'd4: ce = tick[3];
+      default: ce = 1'b1;
+    endcase
+  end
+
+  reg q;
+  always @(posedge clk) begin
+    if (rst)     q <= init;
+    else if (ce) q <= f;
+  end
+
+  assign o = !rst & (ffen ? q : f);
+endmodule

@@ -2,11 +2,11 @@
 # See https://docs.cocotb.org/en/stable/quickstart.html for more info
 
 # defaults
-SIM ?= icarus
+SIM ?= verilator
 FST ?= -fst # Use more efficient FST format
 TOPLEVEL_LANG ?= verilog
 SRC_DIR = $(PWD)/../src
-PROJECT_SOURCES = project.v
+PROJECT_SOURCES = project.v weft_cfgmem.v weft_fabric.v weft_ble.v weft_timer.v weft_serdes.v weft_fifo.v weft_host.v
 
 ifneq ($(GATES),yes)
 
@@ -37,6 +37,9 @@ endif
 
 # Allow sharing configuration between design and testbench via `include`:
 COMPILE_ARGS 		+= -I$(SRC_DIR)
+ifeq ($(SIM),verilator)
+EXTRA_ARGS += --timing -Wno-fatal -Wno-lint -Wno-style -O3
+endif
 
 # Include the testbench sources:
 VERILOG_SOURCES += $(PWD)/tb.v
