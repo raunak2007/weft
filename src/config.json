@@ -39,6 +39,14 @@
   "//": "such designs, and STA cuts the loops. Unmapped cells still fail via ERROR_ON_UNMAPPED_CELLS.",
   "ERROR_ON_SYNTH_CHECKS": false,
 
+  "//": "Fabric timing: WEFT_ASIC puts one weft_cut buffer on every LUT output (src/weft_ble.v);",
+  "//": "src/weft.sdc times the fabric one hop at a time through those cut points and treats the",
+  "//": "configuration latches as static. The resizer must not remove the cut buffers.",
+  "VERILOG_DEFINES": ["WEFT_ASIC"],
+  "PNR_SDC_FILE": "dir::weft.sdc",
+  "SIGNOFF_SDC_FILE": "dir::weft.sdc",
+  "RSZ_DONT_TOUCH_RX": "weft_cut",
+
   "//": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
   "//": "!!! DO NOT CHANGE ANYTHING BELOW THIS POINT !!!",
   "//": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",

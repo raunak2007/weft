@@ -4,6 +4,12 @@
  * ff, init, ce[2:0] (0: always, 1..4: timer tick 0..3, 5..7: always).
  * While rst is high the output is forced to 0, so a partly loaded configuration can
  * never form a running ring oscillator.
+ *
+ * Timing cut point: in the ASIC build (WEFT_ASIC) the LUT output passes through one
+ * explicit buffer, weft_cut. src/weft.sdc disables timing through it and constrains
+ * each side separately, so static timing checks one fabric hop at a time instead of
+ * every chain the programmable routing could form. Every combinational loop the
+ * routing can make passes through some LUT, so this also breaks all of them.
  * SPDX-License-Identifier: Apache-2.0
  */
 `default_nettype none
@@ -28,7 +34,12 @@ module weft_ble #(
   wire [2:0]       cesel = cfg[16 + 4*SEL_W + 2 +: 3];
 
   wire [3:0] a = {cand[s3], cand[s2], cand[s1], cand[s0]};
-  wire       f = lut[a];
+  wire       f;
+`ifdef WEFT_ASIC
+  sg13cmos5l_buf_1 weft_cut (.A(lut[a]), .X(f));
+`else
+  assign f = lut[a];
+`endif
   reg        ce;
   always @* begin
     case (cesel)
