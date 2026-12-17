@@ -1,20 +1,65 @@
-<!---
-
-This file is used to generate your project datasheet. Please fill in the information below and delete any unused
-sections.
-
-You can also include images in this folder and reference them in the markdown. Each image must be less than
-512 kb in size, and the combined size of all images must be less than 1 MB.
--->
-
 ## How it works
 
-Explain how your project works
+Weft is a small FPGA. The chip contains no UART, SPI or I2C logic of its own: every
+protocol is an ordinary Verilog design, compiled by Weft's own toolchain into a
+bitstream and loaded over SPI after power-up.
+
+The fabric has 96 basic logic elements (BLEs) in 12 clusters of 8. Each BLE is a
+4-input lookup table with an optional flip-flop. Two kinds of generic hard blocks sit
+beside them, because protocols spend most of their logic on counting and shifting:
+
+- four programmable timers that produce a one-cycle tick every N clocks, with
+  restart from the fabric (bit clocks, timeouts, baud rates);
+- two shift registers attached to byte FIFOs that connect to the host, so the
+  fabric only builds the framing and the host exchanges whole bytes.
+
+The bitstream decides what every free pin does. The fabric reads `ui[3:0]`, `ui[7]`
+and the eight `uio` inputs, and drives `uo[6:0]` and the eight `uio` outputs together
+with their output enables. `ui[6:4]` and `uo[7]` are the host SPI port. The configuration memory is 163 frames of 32 bits, built from
+latches written one frame at a time.
+
+The toolchain (`sw/weft/`) runs Yosys to synthesise the user's Verilog into 4-input
+LUTs and flip-flops, places and routes it with Weft's own placer and router, and writes
+the frames. The same architecture description (`sw/weft/arch.py`) generates both the
+fabric RTL and the toolchain's routing model, so the two cannot drift apart. The
+toolchain rejects any design that would close a combinational loop through the fabric.
+
+As an example, the UART in `designs/uart.v` (115200 baud TX and RX) uses 37 of the 96
+BLEs and two timers.
 
 ## How to test
 
-Explain how to use your project
+The host (for example the demo board's RP2350) talks to the chip over SPI mode 0, MSB
+first, with SCK at most clk/8. A transaction is CS low, one byte `{rd, addr[6:0]}`,
+then one or more 32-bit words at that address.
+
+| addr | access | meaning |
+|------|--------|---------|
+| 0x00 | read   | ID, reads `0x57454654` ("WEFT") |
+| 0x01 | r/w    | bit 0: run (0 holds the fabric in reset) |
+| 0x02 | read   | FIFO status (empty and full flags per port) |
+| 0x03 | r/w    | configuration frame address |
+| 0x04 | write  | write one configuration frame, then increment the frame address |
+| 0x05 | read   | number of configuration bits |
+| 0x08, 0x09 | write | push a byte into port 0 or port 1's TX FIFO |
+| 0x0C, 0x0D | read  | pop a byte from port 0 or port 1's RX FIFO |
+
+To load and run a design:
+
+1. Compile it: `python -m sw.weft.pnr designs/uart.v --top uart`. This writes
+   `build/uart/uart.bit.hex`.
+2. Write 0 to register 0x01, write 0 to 0x03, then write every frame from the hex file
+   to 0x04 in order.
+3. Write 1 to 0x01 to release the fabric.
+
+For the UART example, connect `uo[0]` (TX) to `ui[0]` (RX), write bytes to 0x08, and
+read the same bytes back from 0x0D.
+
+The cocotb test in `test/` does exactly this through the full chip RTL. Run it with
+`cd test && make`. It needs Verilator and Yosys.
 
 ## External hardware
 
-List external hardware used in your project (e.g. PMOD, LED display, etc), if any
+None for the loopback demo; a jumper from `uo[0]` to `ui[0]` is enough. Other
+protocols use whichever pins their design assigns, for example a PMOD with an I2C or
+SPI device.

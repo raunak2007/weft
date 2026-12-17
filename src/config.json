@@ -33,6 +33,12 @@
 
   "//": "Configuration docs: https://librelane.readthedocs.io/en/latest/reference/configuration.html",
 
+  "//": "Weft is an FPGA fabric: its programmable routing muxes form structural combinational",
+  "//": "loops (a LUT can be routed back to its own input). Yosys's synthesis check reports",
+  "//": "these as errors. No bitstream may close one: sw/weft/pnr.py check_acyclic() refuses",
+  "//": "such designs, and STA cuts the loops. Unmapped cells still fail via ERROR_ON_UNMAPPED_CELLS.",
+  "ERROR_ON_SYNTH_CHECKS": false,
+
   "//": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
   "//": "!!! DO NOT CHANGE ANYTHING BELOW THIS POINT !!!",
   "//": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",

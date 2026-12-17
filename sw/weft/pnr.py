@@ -521,6 +521,31 @@ def bitgen(d: Design, arch: Arch, pl: Placer) -> tuple[list, dict]:
     return frames, report
 
 
+def check_acyclic(d: Design) -> None:
+    """Refuse a design whose combinational BLEs form a loop. The fabric's routing can
+    close loops (the silicon has them structurally, and timing analysis cuts them), so
+    the guarantee that a programmed chip has no combinational loop lives here."""
+    drv = {b.out: b for b in d.bles if not b.ff}
+    state = {}                                  # net -> 1 visiting, 2 done
+    for root in drv:
+        stack = [(root, iter(drv[root].inputs))]
+        state[root] = state.get(root, 0) or 1
+        if state[root] == 2:
+            continue
+        while stack:
+            n, it = stack[-1]
+            nxt = next(it, None)
+            if nxt is None:
+                state[n] = 2; stack.pop(); continue
+            if nxt not in drv or state.get(nxt) == 2:
+                continue
+            if state.get(nxt) == 1:
+                path = [drv[m].name for m, _ in stack] + [drv[nxt].name]
+                raise PnrError("combinational loop through BLEs: " + " -> ".join(path))
+            state[nxt] = 1
+            stack.append((nxt, iter(drv[nxt].inputs)))
+
+
 def compile_design(src, top, outdir: Path, arch: Arch | None = None, seed: int = 1,
                    iters: int = 30000, defines=(), verbose=False, params=None):
     arch = arch or Arch().build()
@@ -529,6 +554,7 @@ def compile_design(src, top, outdir: Path, arch: Arch | None = None, seed: int =
     log = run_yosys(src, top, js, list(defines), params)
     d = load_netlist(js, top, arch)
     legalise(d, arch)
+    check_acyclic(d)
     best = None
     for attempt in range(4):
         pl = Placer(d, arch, seed=seed + attempt)
