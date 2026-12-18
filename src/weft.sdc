@@ -102,7 +102,20 @@ if { [llength $weft_cuts] != 96 } {
     error "Weft: expected 96 weft_cut cells, found [llength $weft_cuts]"
 }
 set_disable_timing $weft_cuts
-set_input_delay 0 -clock $clocks [get_pins {*weft_cut/X}]
+# Setup: a hop may start right at the clock edge (input delay 0, as before).
+set_input_delay -max 0 -clock $clocks [get_pins {*weft_cut/X}]
+# Hold: a real hop never starts at the ideal clock edge. Whatever drives a cut was launched
+# by a fabric flip-flop on the same clock tree, then went through its clock-to-Q, at least
+# one local input mux and the LUT's own mux tree before reaching the cut. So the earliest
+# arrival at a cut output is referenced to the clock as it arrives at a flip-flop (its
+# propagated latency), plus a 0.3 ns floor for clock-to-Q and two mux levels. Referencing
+# the ideal clock instead (input delay 0, no latency) made every cut fail hold by about
+# the clock tree insertion delay and made the router fill the fabric with hold buffers.
+set weft_ref_ff [lindex [get_cells -filter "ref_name =~ sg13cmos5l_dfrbpq*" *runrep*] 0]
+if { $weft_ref_ff == "" } {
+    error "Weft: no run register flip-flop found to reference cut hold timing"
+}
+set_input_delay -min 0.3 -clock $clocks -reference_pin [get_pins -of_objects $weft_ref_ff -filter "name == CLK"] [get_pins {*weft_cut/X}]
 set_output_delay [expr $::env(CLOCK_PERIOD) - $weft_hop_ns] -clock $clocks [get_pins {*weft_cut/A}]
 
 # Configuration memory: the latches only change while the fabric is held in reset

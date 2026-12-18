@@ -19,7 +19,7 @@ module tb_lockstep;
   wire [22:0] d_out, r_out; wire d_irq, r_irq;
   wire [P-1:0] d_pop, r_pop, d_push, r_push;
   wire [8*P-1:0] d_rx, r_rx;
-  weft_fabric dut (.clk(clk), .frst(frst), .cfg(cfg), .pad_in(pad_in), .pad_out(d_out), .hirq(d_irq),
+  weft_fabric dut (.clk(clk), .frst({WEFT_NRST{frst}}), .cfg(cfg), .pad_in(pad_in), .pad_out(d_out), .hirq(d_irq),
                    .ptx_data(ptx_data), .ptx_valid(ptx_valid), .ptx_pop(d_pop),
                    .prx_data(d_rx), .prx_push(d_push), .prx_ready(prx_ready));
   ref_fabric  u_ref (.clk(clk), .frst(frst), .pad_in(pad_in), .pad_out(r_out), .hirq(r_irq),

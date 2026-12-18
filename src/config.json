@@ -48,6 +48,10 @@
   "SIGNOFF_SDC_FILE": "dir::weft.sdc",
   "RSZ_DONT_TOUCH_RX": "weft_cut",
 
+  "//": "Fabric global nets run long after routing: repair slew/cap and timing again on routed parasitics.",
+  "RUN_POST_GRT_DESIGN_REPAIR": 1,
+  "RUN_POST_GRT_RESIZER_TIMING": 1,
+
   "//": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
   "//": "!!! DO NOT CHANGE ANYTHING BELOW THIS POINT !!!",
   "//": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",

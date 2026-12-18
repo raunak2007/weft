@@ -30,22 +30,42 @@ module tt_um_raunak2007_weft (
       .cs_n(ui_in[4]), .sck(ui_in[5]), .mosi(ui_in[6]), .miso(miso),
       .addr(haddr), .wr_stb(wr_stb), .wdata(wdata), .rd_pop(rd_pop), .rdata(rdata));
 
-  reg       run;
+  // The run bit is held in WEFT_NRST identical flip-flops (one per cluster plus one for
+  // the hard blocks), all written by the same host write. Each copy resets only its own
+  // part of the fabric, so leaving reset is timed like a short local net instead of
+  // through one flip-flop driving the whole array. In the ASIC build the copies are
+  // explicit cells, because synthesis would otherwise merge identical flip-flops.
+  wire [WEFT_NRST-1:0] run;
+  wire run_wr = wr_stb && haddr == 7'h01;
+  genvar r;
+  generate
+    for (r = 0; r < WEFT_NRST; r = r + 1) begin : runrep
+      wire d = run_wr ? wdata[0] : run[r];
+`ifdef WEFT_ASIC
+      (* keep *) sg13cmos5l_dfrbpq_1 ff (.CLK(clk), .RESET_B(rst_n), .D(d), .Q(run[r]));
+`else
+      reg q;
+      always @(posedge clk or negedge rst_n)
+        if (!rst_n) q <= 1'b0;
+        else        q <= d;
+      assign run[r] = q;
+`endif
+    end
+  endgenerate
   reg [7:0] frame_addr;
   wire      frame_wr = wr_stb && haddr == 7'h04;
   always @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
-      run <= 1'b0; frame_addr <= 8'd0;
+      frame_addr <= 8'd0;
     end else if (wr_stb) begin
       case (haddr)
-        7'h01: run <= wdata[0];
         7'h03: frame_addr <= wdata[7:0];
         7'h04: frame_addr <= frame_addr + 8'd1;
         default: ;
       endcase
     end
   end
-  wire frst = !run;
+  wire [WEFT_NRST-1:0] frst = ~run;
 
   // ---------------------------------------------------------------- configuration
   wire [WEFT_NCFG-1:0] cfg;
@@ -103,7 +123,7 @@ module tt_um_raunak2007_weft (
   always @* begin
     case (haddr)
       7'h00: rdata = 32'h5745_4654;  // "WEFT"
-      7'h01: rdata = {31'd0, run};
+      7'h01: rdata = {31'd0, run[0]};
       7'h02: rdata = {23'd0, hirq, 4'd0, rx_full[1], rx_empty[1], tx_full[1], tx_empty[1],
                       rx_full[0], rx_empty[0], tx_full[0], tx_empty[0]} & {32{P == 2}} |
                      {23'd0, hirq, 4'd0, 4'd0, rx_full[0], rx_empty[0], tx_full[0], tx_empty[0]} & {32{P == 1}};

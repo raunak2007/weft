@@ -7,7 +7,7 @@
 
 module weft_fabric (
     input  wire clk,
-    input  wire frst,
+    input  wire [12:0] frst,
     input  wire [4401:0] cfg,
     input  wire [15:0] pad_in,
     output wire [22:0] pad_out,
@@ -24,20 +24,20 @@ module weft_fabric (
   assign g[122] = 1'b0;  // gnd: candidate 0 of every sink
   wire [12:0] hs;  // hard-block sinks
   wire [3:0] tick;
-  weft_timer u_t0 (.clk(clk), .rst(frst), .period(cfg[4287:4272]), .phase(cfg[4303:4288]), .restart(hs[0]), .tick(tick[0]));
+  weft_timer u_t0 (.clk(clk), .rst(frst[12]), .period(cfg[4287:4272]), .phase(cfg[4303:4288]), .restart(hs[0]), .tick(tick[0]));
   assign g[112] = tick[0];
-  weft_timer u_t1 (.clk(clk), .rst(frst), .period(cfg[4319:4304]), .phase(cfg[4335:4320]), .restart(hs[1]), .tick(tick[1]));
+  weft_timer u_t1 (.clk(clk), .rst(frst[12]), .period(cfg[4319:4304]), .phase(cfg[4335:4320]), .restart(hs[1]), .tick(tick[1]));
   assign g[113] = tick[1];
-  weft_timer u_t2 (.clk(clk), .rst(frst), .period(cfg[4351:4336]), .phase(cfg[4367:4352]), .restart(hs[2]), .tick(tick[2]));
+  weft_timer u_t2 (.clk(clk), .rst(frst[12]), .period(cfg[4351:4336]), .phase(cfg[4367:4352]), .restart(hs[2]), .tick(tick[2]));
   assign g[114] = tick[2];
-  weft_timer u_t3 (.clk(clk), .rst(frst), .period(cfg[4383:4368]), .phase(cfg[4399:4384]), .restart(hs[3]), .tick(tick[3]));
+  weft_timer u_t3 (.clk(clk), .rst(frst[12]), .period(cfg[4383:4368]), .phase(cfg[4399:4384]), .restart(hs[3]), .tick(tick[3]));
   assign g[115] = tick[3];
-  weft_serdes u_p0 (.clk(clk), .rst(frst), .msb(cfg[4400]), .load(hs[4]), .shift(hs[5]), .si(hs[6]), .push(hs[7]), .so(g[116]), .tx_data(ptx_data[7:0]), .tx_valid(ptx_valid[0]), .tx_pop(ptx_pop[0]), .rx_data(prx_data[7:0]), .rx_push(prx_push[0]));
-  assign g[117] = ptx_valid[0] & ~frst;
-  assign g[118] = prx_ready[0] & ~frst;
-  weft_serdes u_p1 (.clk(clk), .rst(frst), .msb(cfg[4401]), .load(hs[8]), .shift(hs[9]), .si(hs[10]), .push(hs[11]), .so(g[119]), .tx_data(ptx_data[15:8]), .tx_valid(ptx_valid[1]), .tx_pop(ptx_pop[1]), .rx_data(prx_data[15:8]), .rx_push(prx_push[1]));
-  assign g[120] = ptx_valid[1] & ~frst;
-  assign g[121] = prx_ready[1] & ~frst;
+  weft_serdes u_p0 (.clk(clk), .rst(frst[12]), .msb(cfg[4400]), .load(hs[4]), .shift(hs[5]), .si(hs[6]), .push(hs[7]), .so(g[116]), .tx_data(ptx_data[7:0]), .tx_valid(ptx_valid[0]), .tx_pop(ptx_pop[0]), .rx_data(prx_data[7:0]), .rx_push(prx_push[0]));
+  assign g[117] = ptx_valid[0] & ~frst[12];
+  assign g[118] = prx_ready[0] & ~frst[12];
+  weft_serdes u_p1 (.clk(clk), .rst(frst[12]), .msb(cfg[4401]), .load(hs[8]), .shift(hs[9]), .si(hs[10]), .push(hs[11]), .so(g[119]), .tx_data(ptx_data[15:8]), .tx_valid(ptx_valid[1]), .tx_pop(ptx_pop[1]), .rx_data(prx_data[15:8]), .rx_push(prx_push[1]));
+  assign g[120] = ptx_valid[1] & ~frst[12];
+  assign g[121] = prx_ready[1] & ~frst[12];
   assign hirq = hs[12];
   // ---- cluster 0
   wire [11:0] ci0;
@@ -70,14 +70,14 @@ module weft_fabric (
   wire [15:0] lp0_1 = {loc0[19], loc0[18], loc0[17], loc0[15], loc0[14], loc0[13], loc0[12], loc0[10], loc0[9], loc0[8], loc0[7], loc0[5], loc0[4], loc0[3], loc0[2], loc0[0]};
   wire [15:0] lp0_2 = {loc0[19], loc0[18], loc0[16], loc0[15], loc0[14], loc0[13], loc0[11], loc0[10], loc0[9], loc0[8], loc0[6], loc0[5], loc0[4], loc0[3], loc0[1], loc0[0]};
   wire [15:0] lp0_3 = {loc0[19], loc0[17], loc0[16], loc0[15], loc0[14], loc0[12], loc0[11], loc0[10], loc0[9], loc0[7], loc0[6], loc0[5], loc0[4], loc0[2], loc0[1], loc0[0]};
-  weft_ble #(.SEL_W(4)) u_ble0_0 (.clk(clk), .rst(frst), .tick(tick), .cand({lp0_3, lp0_2, lp0_1, lp0_0}), .cfg(cfg[36:0]), .o(g[0]));
-  weft_ble #(.SEL_W(4)) u_ble0_1 (.clk(clk), .rst(frst), .tick(tick), .cand({lp0_3, lp0_2, lp0_1, lp0_0}), .cfg(cfg[73:37]), .o(g[1]));
-  weft_ble #(.SEL_W(4)) u_ble0_2 (.clk(clk), .rst(frst), .tick(tick), .cand({lp0_3, lp0_2, lp0_1, lp0_0}), .cfg(cfg[110:74]), .o(g[2]));
-  weft_ble #(.SEL_W(4)) u_ble0_3 (.clk(clk), .rst(frst), .tick(tick), .cand({lp0_3, lp0_2, lp0_1, lp0_0}), .cfg(cfg[147:111]), .o(g[3]));
-  weft_ble #(.SEL_W(4)) u_ble0_4 (.clk(clk), .rst(frst), .tick(tick), .cand({lp0_3, lp0_2, lp0_1, lp0_0}), .cfg(cfg[184:148]), .o(g[4]));
-  weft_ble #(.SEL_W(4)) u_ble0_5 (.clk(clk), .rst(frst), .tick(tick), .cand({lp0_3, lp0_2, lp0_1, lp0_0}), .cfg(cfg[221:185]), .o(g[5]));
-  weft_ble #(.SEL_W(4)) u_ble0_6 (.clk(clk), .rst(frst), .tick(tick), .cand({lp0_3, lp0_2, lp0_1, lp0_0}), .cfg(cfg[258:222]), .o(g[6]));
-  weft_ble #(.SEL_W(4)) u_ble0_7 (.clk(clk), .rst(frst), .tick(tick), .cand({lp0_3, lp0_2, lp0_1, lp0_0}), .cfg(cfg[295:259]), .o(g[7]));
+  weft_ble #(.SEL_W(4)) u_ble0_0 (.clk(clk), .rst(frst[0]), .tick(tick), .cand({lp0_3, lp0_2, lp0_1, lp0_0}), .cfg(cfg[36:0]), .o(g[0]));
+  weft_ble #(.SEL_W(4)) u_ble0_1 (.clk(clk), .rst(frst[0]), .tick(tick), .cand({lp0_3, lp0_2, lp0_1, lp0_0}), .cfg(cfg[73:37]), .o(g[1]));
+  weft_ble #(.SEL_W(4)) u_ble0_2 (.clk(clk), .rst(frst[0]), .tick(tick), .cand({lp0_3, lp0_2, lp0_1, lp0_0}), .cfg(cfg[110:74]), .o(g[2]));
+  weft_ble #(.SEL_W(4)) u_ble0_3 (.clk(clk), .rst(frst[0]), .tick(tick), .cand({lp0_3, lp0_2, lp0_1, lp0_0}), .cfg(cfg[147:111]), .o(g[3]));
+  weft_ble #(.SEL_W(4)) u_ble0_4 (.clk(clk), .rst(frst[0]), .tick(tick), .cand({lp0_3, lp0_2, lp0_1, lp0_0}), .cfg(cfg[184:148]), .o(g[4]));
+  weft_ble #(.SEL_W(4)) u_ble0_5 (.clk(clk), .rst(frst[0]), .tick(tick), .cand({lp0_3, lp0_2, lp0_1, lp0_0}), .cfg(cfg[221:185]), .o(g[5]));
+  weft_ble #(.SEL_W(4)) u_ble0_6 (.clk(clk), .rst(frst[0]), .tick(tick), .cand({lp0_3, lp0_2, lp0_1, lp0_0}), .cfg(cfg[258:222]), .o(g[6]));
+  weft_ble #(.SEL_W(4)) u_ble0_7 (.clk(clk), .rst(frst[0]), .tick(tick), .cand({lp0_3, lp0_2, lp0_1, lp0_0}), .cfg(cfg[295:259]), .o(g[7]));
   // ---- cluster 1
   wire [11:0] ci1;
   wire [15:0] cc1_0 = {g[35], g[60], g[83], g[120], g[47], g[99], g[91], g[84], g[5], g[53], g[41], g[3], g[121], g[26], g[19], g[33]};
@@ -109,14 +109,14 @@ module weft_fabric (
   wire [15:0] lp1_1 = {loc1[19], loc1[18], loc1[17], loc1[15], loc1[14], loc1[13], loc1[12], loc1[10], loc1[9], loc1[8], loc1[7], loc1[5], loc1[4], loc1[3], loc1[2], loc1[0]};
   wire [15:0] lp1_2 = {loc1[19], loc1[18], loc1[16], loc1[15], loc1[14], loc1[13], loc1[11], loc1[10], loc1[9], loc1[8], loc1[6], loc1[5], loc1[4], loc1[3], loc1[1], loc1[0]};
   wire [15:0] lp1_3 = {loc1[19], loc1[17], loc1[16], loc1[15], loc1[14], loc1[12], loc1[11], loc1[10], loc1[9], loc1[7], loc1[6], loc1[5], loc1[4], loc1[2], loc1[1], loc1[0]};
-  weft_ble #(.SEL_W(4)) u_ble1_0 (.clk(clk), .rst(frst), .tick(tick), .cand({lp1_3, lp1_2, lp1_1, lp1_0}), .cfg(cfg[380:344]), .o(g[8]));
-  weft_ble #(.SEL_W(4)) u_ble1_1 (.clk(clk), .rst(frst), .tick(tick), .cand({lp1_3, lp1_2, lp1_1, lp1_0}), .cfg(cfg[417:381]), .o(g[9]));
-  weft_ble #(.SEL_W(4)) u_ble1_2 (.clk(clk), .rst(frst), .tick(tick), .cand({lp1_3, lp1_2, lp1_1, lp1_0}), .cfg(cfg[454:418]), .o(g[10]));
-  weft_ble #(.SEL_W(4)) u_ble1_3 (.clk(clk), .rst(frst), .tick(tick), .cand({lp1_3, lp1_2, lp1_1, lp1_0}), .cfg(cfg[491:455]), .o(g[11]));
-  weft_ble #(.SEL_W(4)) u_ble1_4 (.clk(clk), .rst(frst), .tick(tick), .cand({lp1_3, lp1_2, lp1_1, lp1_0}), .cfg(cfg[528:492]), .o(g[12]));
-  weft_ble #(.SEL_W(4)) u_ble1_5 (.clk(clk), .rst(frst), .tick(tick), .cand({lp1_3, lp1_2, lp1_1, lp1_0}), .cfg(cfg[565:529]), .o(g[13]));
-  weft_ble #(.SEL_W(4)) u_ble1_6 (.clk(clk), .rst(frst), .tick(tick), .cand({lp1_3, lp1_2, lp1_1, lp1_0}), .cfg(cfg[602:566]), .o(g[14]));
-  weft_ble #(.SEL_W(4)) u_ble1_7 (.clk(clk), .rst(frst), .tick(tick), .cand({lp1_3, lp1_2, lp1_1, lp1_0}), .cfg(cfg[639:603]), .o(g[15]));
+  weft_ble #(.SEL_W(4)) u_ble1_0 (.clk(clk), .rst(frst[1]), .tick(tick), .cand({lp1_3, lp1_2, lp1_1, lp1_0}), .cfg(cfg[380:344]), .o(g[8]));
+  weft_ble #(.SEL_W(4)) u_ble1_1 (.clk(clk), .rst(frst[1]), .tick(tick), .cand({lp1_3, lp1_2, lp1_1, lp1_0}), .cfg(cfg[417:381]), .o(g[9]));
+  weft_ble #(.SEL_W(4)) u_ble1_2 (.clk(clk), .rst(frst[1]), .tick(tick), .cand({lp1_3, lp1_2, lp1_1, lp1_0}), .cfg(cfg[454:418]), .o(g[10]));
+  weft_ble #(.SEL_W(4)) u_ble1_3 (.clk(clk), .rst(frst[1]), .tick(tick), .cand({lp1_3, lp1_2, lp1_1, lp1_0}), .cfg(cfg[491:455]), .o(g[11]));
+  weft_ble #(.SEL_W(4)) u_ble1_4 (.clk(clk), .rst(frst[1]), .tick(tick), .cand({lp1_3, lp1_2, lp1_1, lp1_0}), .cfg(cfg[528:492]), .o(g[12]));
+  weft_ble #(.SEL_W(4)) u_ble1_5 (.clk(clk), .rst(frst[1]), .tick(tick), .cand({lp1_3, lp1_2, lp1_1, lp1_0}), .cfg(cfg[565:529]), .o(g[13]));
+  weft_ble #(.SEL_W(4)) u_ble1_6 (.clk(clk), .rst(frst[1]), .tick(tick), .cand({lp1_3, lp1_2, lp1_1, lp1_0}), .cfg(cfg[602:566]), .o(g[14]));
+  weft_ble #(.SEL_W(4)) u_ble1_7 (.clk(clk), .rst(frst[1]), .tick(tick), .cand({lp1_3, lp1_2, lp1_1, lp1_0}), .cfg(cfg[639:603]), .o(g[15]));
   // ---- cluster 2
   wire [11:0] ci2;
   wire [15:0] cc2_0 = {g[78], g[0], g[101], g[14], g[102], g[121], g[91], g[46], g[48], g[100], g[49], g[28], g[93], g[32], g[40], g[45]};
@@ -148,14 +148,14 @@ module weft_fabric (
   wire [15:0] lp2_1 = {loc2[19], loc2[18], loc2[17], loc2[15], loc2[14], loc2[13], loc2[12], loc2[10], loc2[9], loc2[8], loc2[7], loc2[5], loc2[4], loc2[3], loc2[2], loc2[0]};
   wire [15:0] lp2_2 = {loc2[19], loc2[18], loc2[16], loc2[15], loc2[14], loc2[13], loc2[11], loc2[10], loc2[9], loc2[8], loc2[6], loc2[5], loc2[4], loc2[3], loc2[1], loc2[0]};
   wire [15:0] lp2_3 = {loc2[19], loc2[17], loc2[16], loc2[15], loc2[14], loc2[12], loc2[11], loc2[10], loc2[9], loc2[7], loc2[6], loc2[5], loc2[4], loc2[2], loc2[1], loc2[0]};
-  weft_ble #(.SEL_W(4)) u_ble2_0 (.clk(clk), .rst(frst), .tick(tick), .cand({lp2_3, lp2_2, lp2_1, lp2_0}), .cfg(cfg[724:688]), .o(g[16]));
-  weft_ble #(.SEL_W(4)) u_ble2_1 (.clk(clk), .rst(frst), .tick(tick), .cand({lp2_3, lp2_2, lp2_1, lp2_0}), .cfg(cfg[761:725]), .o(g[17]));
-  weft_ble #(.SEL_W(4)) u_ble2_2 (.clk(clk), .rst(frst), .tick(tick), .cand({lp2_3, lp2_2, lp2_1, lp2_0}), .cfg(cfg[798:762]), .o(g[18]));
-  weft_ble #(.SEL_W(4)) u_ble2_3 (.clk(clk), .rst(frst), .tick(tick), .cand({lp2_3, lp2_2, lp2_1, lp2_0}), .cfg(cfg[835:799]), .o(g[19]));
-  weft_ble #(.SEL_W(4)) u_ble2_4 (.clk(clk), .rst(frst), .tick(tick), .cand({lp2_3, lp2_2, lp2_1, lp2_0}), .cfg(cfg[872:836]), .o(g[20]));
-  weft_ble #(.SEL_W(4)) u_ble2_5 (.clk(clk), .rst(frst), .tick(tick), .cand({lp2_3, lp2_2, lp2_1, lp2_0}), .cfg(cfg[909:873]), .o(g[21]));
-  weft_ble #(.SEL_W(4)) u_ble2_6 (.clk(clk), .rst(frst), .tick(tick), .cand({lp2_3, lp2_2, lp2_1, lp2_0}), .cfg(cfg[946:910]), .o(g[22]));
-  weft_ble #(.SEL_W(4)) u_ble2_7 (.clk(clk), .rst(frst), .tick(tick), .cand({lp2_3, lp2_2, lp2_1, lp2_0}), .cfg(cfg[983:947]), .o(g[23]));
+  weft_ble #(.SEL_W(4)) u_ble2_0 (.clk(clk), .rst(frst[2]), .tick(tick), .cand({lp2_3, lp2_2, lp2_1, lp2_0}), .cfg(cfg[724:688]), .o(g[16]));
+  weft_ble #(.SEL_W(4)) u_ble2_1 (.clk(clk), .rst(frst[2]), .tick(tick), .cand({lp2_3, lp2_2, lp2_1, lp2_0}), .cfg(cfg[761:725]), .o(g[17]));
+  weft_ble #(.SEL_W(4)) u_ble2_2 (.clk(clk), .rst(frst[2]), .tick(tick), .cand({lp2_3, lp2_2, lp2_1, lp2_0}), .cfg(cfg[798:762]), .o(g[18]));
+  weft_ble #(.SEL_W(4)) u_ble2_3 (.clk(clk), .rst(frst[2]), .tick(tick), .cand({lp2_3, lp2_2, lp2_1, lp2_0}), .cfg(cfg[835:799]), .o(g[19]));
+  weft_ble #(.SEL_W(4)) u_ble2_4 (.clk(clk), .rst(frst[2]), .tick(tick), .cand({lp2_3, lp2_2, lp2_1, lp2_0}), .cfg(cfg[872:836]), .o(g[20]));
+  weft_ble #(.SEL_W(4)) u_ble2_5 (.clk(clk), .rst(frst[2]), .tick(tick), .cand({lp2_3, lp2_2, lp2_1, lp2_0}), .cfg(cfg[909:873]), .o(g[21]));
+  weft_ble #(.SEL_W(4)) u_ble2_6 (.clk(clk), .rst(frst[2]), .tick(tick), .cand({lp2_3, lp2_2, lp2_1, lp2_0}), .cfg(cfg[946:910]), .o(g[22]));
+  weft_ble #(.SEL_W(4)) u_ble2_7 (.clk(clk), .rst(frst[2]), .tick(tick), .cand({lp2_3, lp2_2, lp2_1, lp2_0}), .cfg(cfg[983:947]), .o(g[23]));
   // ---- cluster 3
   wire [11:0] ci3;
   wire [15:0] cc3_0 = {g[12], g[117], g[19], g[83], g[66], g[4], g[81], g[77], g[110], g[79], g[120], g[65], g[98], g[107], g[14], g[18]};
@@ -187,14 +187,14 @@ module weft_fabric (
   wire [15:0] lp3_1 = {loc3[19], loc3[18], loc3[17], loc3[15], loc3[14], loc3[13], loc3[12], loc3[10], loc3[9], loc3[8], loc3[7], loc3[5], loc3[4], loc3[3], loc3[2], loc3[0]};
   wire [15:0] lp3_2 = {loc3[19], loc3[18], loc3[16], loc3[15], loc3[14], loc3[13], loc3[11], loc3[10], loc3[9], loc3[8], loc3[6], loc3[5], loc3[4], loc3[3], loc3[1], loc3[0]};
   wire [15:0] lp3_3 = {loc3[19], loc3[17], loc3[16], loc3[15], loc3[14], loc3[12], loc3[11], loc3[10], loc3[9], loc3[7], loc3[6], loc3[5], loc3[4], loc3[2], loc3[1], loc3[0]};
-  weft_ble #(.SEL_W(4)) u_ble3_0 (.clk(clk), .rst(frst), .tick(tick), .cand({lp3_3, lp3_2, lp3_1, lp3_0}), .cfg(cfg[1068:1032]), .o(g[24]));
-  weft_ble #(.SEL_W(4)) u_ble3_1 (.clk(clk), .rst(frst), .tick(tick), .cand({lp3_3, lp3_2, lp3_1, lp3_0}), .cfg(cfg[1105:1069]), .o(g[25]));
-  weft_ble #(.SEL_W(4)) u_ble3_2 (.clk(clk), .rst(frst), .tick(tick), .cand({lp3_3, lp3_2, lp3_1, lp3_0}), .cfg(cfg[1142:1106]), .o(g[26]));
-  weft_ble #(.SEL_W(4)) u_ble3_3 (.clk(clk), .rst(frst), .tick(tick), .cand({lp3_3, lp3_2, lp3_1, lp3_0}), .cfg(cfg[1179:1143]), .o(g[27]));
-  weft_ble #(.SEL_W(4)) u_ble3_4 (.clk(clk), .rst(frst), .tick(tick), .cand({lp3_3, lp3_2, lp3_1, lp3_0}), .cfg(cfg[1216:1180]), .o(g[28]));
-  weft_ble #(.SEL_W(4)) u_ble3_5 (.clk(clk), .rst(frst), .tick(tick), .cand({lp3_3, lp3_2, lp3_1, lp3_0}), .cfg(cfg[1253:1217]), .o(g[29]));
-  weft_ble #(.SEL_W(4)) u_ble3_6 (.clk(clk), .rst(frst), .tick(tick), .cand({lp3_3, lp3_2, lp3_1, lp3_0}), .cfg(cfg[1290:1254]), .o(g[30]));
-  weft_ble #(.SEL_W(4)) u_ble3_7 (.clk(clk), .rst(frst), .tick(tick), .cand({lp3_3, lp3_2, lp3_1, lp3_0}), .cfg(cfg[1327:1291]), .o(g[31]));
+  weft_ble #(.SEL_W(4)) u_ble3_0 (.clk(clk), .rst(frst[3]), .tick(tick), .cand({lp3_3, lp3_2, lp3_1, lp3_0}), .cfg(cfg[1068:1032]), .o(g[24]));
+  weft_ble #(.SEL_W(4)) u_ble3_1 (.clk(clk), .rst(frst[3]), .tick(tick), .cand({lp3_3, lp3_2, lp3_1, lp3_0}), .cfg(cfg[1105:1069]), .o(g[25]));
+  weft_ble #(.SEL_W(4)) u_ble3_2 (.clk(clk), .rst(frst[3]), .tick(tick), .cand({lp3_3, lp3_2, lp3_1, lp3_0}), .cfg(cfg[1142:1106]), .o(g[26]));
+  weft_ble #(.SEL_W(4)) u_ble3_3 (.clk(clk), .rst(frst[3]), .tick(tick), .cand({lp3_3, lp3_2, lp3_1, lp3_0}), .cfg(cfg[1179:1143]), .o(g[27]));
+  weft_ble #(.SEL_W(4)) u_ble3_4 (.clk(clk), .rst(frst[3]), .tick(tick), .cand({lp3_3, lp3_2, lp3_1, lp3_0}), .cfg(cfg[1216:1180]), .o(g[28]));
+  weft_ble #(.SEL_W(4)) u_ble3_5 (.clk(clk), .rst(frst[3]), .tick(tick), .cand({lp3_3, lp3_2, lp3_1, lp3_0}), .cfg(cfg[1253:1217]), .o(g[29]));
+  weft_ble #(.SEL_W(4)) u_ble3_6 (.clk(clk), .rst(frst[3]), .tick(tick), .cand({lp3_3, lp3_2, lp3_1, lp3_0}), .cfg(cfg[1290:1254]), .o(g[30]));
+  weft_ble #(.SEL_W(4)) u_ble3_7 (.clk(clk), .rst(frst[3]), .tick(tick), .cand({lp3_3, lp3_2, lp3_1, lp3_0}), .cfg(cfg[1327:1291]), .o(g[31]));
   // ---- cluster 4
   wire [11:0] ci4;
   wire [15:0] cc4_0 = {g[102], g[6], g[96], g[103], g[0], g[109], g[16], g[78], g[74], g[12], g[116], g[117], g[97], g[27], g[92], g[105]};
@@ -226,14 +226,14 @@ module weft_fabric (
   wire [15:0] lp4_1 = {loc4[19], loc4[18], loc4[17], loc4[15], loc4[14], loc4[13], loc4[12], loc4[10], loc4[9], loc4[8], loc4[7], loc4[5], loc4[4], loc4[3], loc4[2], loc4[0]};
   wire [15:0] lp4_2 = {loc4[19], loc4[18], loc4[16], loc4[15], loc4[14], loc4[13], loc4[11], loc4[10], loc4[9], loc4[8], loc4[6], loc4[5], loc4[4], loc4[3], loc4[1], loc4[0]};
   wire [15:0] lp4_3 = {loc4[19], loc4[17], loc4[16], loc4[15], loc4[14], loc4[12], loc4[11], loc4[10], loc4[9], loc4[7], loc4[6], loc4[5], loc4[4], loc4[2], loc4[1], loc4[0]};
-  weft_ble #(.SEL_W(4)) u_ble4_0 (.clk(clk), .rst(frst), .tick(tick), .cand({lp4_3, lp4_2, lp4_1, lp4_0}), .cfg(cfg[1412:1376]), .o(g[32]));
-  weft_ble #(.SEL_W(4)) u_ble4_1 (.clk(clk), .rst(frst), .tick(tick), .cand({lp4_3, lp4_2, lp4_1, lp4_0}), .cfg(cfg[1449:1413]), .o(g[33]));
-  weft_ble #(.SEL_W(4)) u_ble4_2 (.clk(clk), .rst(frst), .tick(tick), .cand({lp4_3, lp4_2, lp4_1, lp4_0}), .cfg(cfg[1486:1450]), .o(g[34]));
-  weft_ble #(.SEL_W(4)) u_ble4_3 (.clk(clk), .rst(frst), .tick(tick), .cand({lp4_3, lp4_2, lp4_1, lp4_0}), .cfg(cfg[1523:1487]), .o(g[35]));
-  weft_ble #(.SEL_W(4)) u_ble4_4 (.clk(clk), .rst(frst), .tick(tick), .cand({lp4_3, lp4_2, lp4_1, lp4_0}), .cfg(cfg[1560:1524]), .o(g[36]));
-  weft_ble #(.SEL_W(4)) u_ble4_5 (.clk(clk), .rst(frst), .tick(tick), .cand({lp4_3, lp4_2, lp4_1, lp4_0}), .cfg(cfg[1597:1561]), .o(g[37]));
-  weft_ble #(.SEL_W(4)) u_ble4_6 (.clk(clk), .rst(frst), .tick(tick), .cand({lp4_3, lp4_2, lp4_1, lp4_0}), .cfg(cfg[1634:1598]), .o(g[38]));
-  weft_ble #(.SEL_W(4)) u_ble4_7 (.clk(clk), .rst(frst), .tick(tick), .cand({lp4_3, lp4_2, lp4_1, lp4_0}), .cfg(cfg[1671:1635]), .o(g[39]));
+  weft_ble #(.SEL_W(4)) u_ble4_0 (.clk(clk), .rst(frst[4]), .tick(tick), .cand({lp4_3, lp4_2, lp4_1, lp4_0}), .cfg(cfg[1412:1376]), .o(g[32]));
+  weft_ble #(.SEL_W(4)) u_ble4_1 (.clk(clk), .rst(frst[4]), .tick(tick), .cand({lp4_3, lp4_2, lp4_1, lp4_0}), .cfg(cfg[1449:1413]), .o(g[33]));
+  weft_ble #(.SEL_W(4)) u_ble4_2 (.clk(clk), .rst(frst[4]), .tick(tick), .cand({lp4_3, lp4_2, lp4_1, lp4_0}), .cfg(cfg[1486:1450]), .o(g[34]));
+  weft_ble #(.SEL_W(4)) u_ble4_3 (.clk(clk), .rst(frst[4]), .tick(tick), .cand({lp4_3, lp4_2, lp4_1, lp4_0}), .cfg(cfg[1523:1487]), .o(g[35]));
+  weft_ble #(.SEL_W(4)) u_ble4_4 (.clk(clk), .rst(frst[4]), .tick(tick), .cand({lp4_3, lp4_2, lp4_1, lp4_0}), .cfg(cfg[1560:1524]), .o(g[36]));
+  weft_ble #(.SEL_W(4)) u_ble4_5 (.clk(clk), .rst(frst[4]), .tick(tick), .cand({lp4_3, lp4_2, lp4_1, lp4_0}), .cfg(cfg[1597:1561]), .o(g[37]));
+  weft_ble #(.SEL_W(4)) u_ble4_6 (.clk(clk), .rst(frst[4]), .tick(tick), .cand({lp4_3, lp4_2, lp4_1, lp4_0}), .cfg(cfg[1634:1598]), .o(g[38]));
+  weft_ble #(.SEL_W(4)) u_ble4_7 (.clk(clk), .rst(frst[4]), .tick(tick), .cand({lp4_3, lp4_2, lp4_1, lp4_0}), .cfg(cfg[1671:1635]), .o(g[39]));
   // ---- cluster 5
   wire [11:0] ci5;
   wire [15:0] cc5_0 = {g[92], g[62], g[35], g[107], g[64], g[93], g[91], g[1], g[83], g[86], g[17], g[22], g[52], g[7], g[104], g[87]};
@@ -265,14 +265,14 @@ module weft_fabric (
   wire [15:0] lp5_1 = {loc5[19], loc5[18], loc5[17], loc5[15], loc5[14], loc5[13], loc5[12], loc5[10], loc5[9], loc5[8], loc5[7], loc5[5], loc5[4], loc5[3], loc5[2], loc5[0]};
   wire [15:0] lp5_2 = {loc5[19], loc5[18], loc5[16], loc5[15], loc5[14], loc5[13], loc5[11], loc5[10], loc5[9], loc5[8], loc5[6], loc5[5], loc5[4], loc5[3], loc5[1], loc5[0]};
   wire [15:0] lp5_3 = {loc5[19], loc5[17], loc5[16], loc5[15], loc5[14], loc5[12], loc5[11], loc5[10], loc5[9], loc5[7], loc5[6], loc5[5], loc5[4], loc5[2], loc5[1], loc5[0]};
-  weft_ble #(.SEL_W(4)) u_ble5_0 (.clk(clk), .rst(frst), .tick(tick), .cand({lp5_3, lp5_2, lp5_1, lp5_0}), .cfg(cfg[1756:1720]), .o(g[40]));
-  weft_ble #(.SEL_W(4)) u_ble5_1 (.clk(clk), .rst(frst), .tick(tick), .cand({lp5_3, lp5_2, lp5_1, lp5_0}), .cfg(cfg[1793:1757]), .o(g[41]));
-  weft_ble #(.SEL_W(4)) u_ble5_2 (.clk(clk), .rst(frst), .tick(tick), .cand({lp5_3, lp5_2, lp5_1, lp5_0}), .cfg(cfg[1830:1794]), .o(g[42]));
-  weft_ble #(.SEL_W(4)) u_ble5_3 (.clk(clk), .rst(frst), .tick(tick), .cand({lp5_3, lp5_2, lp5_1, lp5_0}), .cfg(cfg[1867:1831]), .o(g[43]));
-  weft_ble #(.SEL_W(4)) u_ble5_4 (.clk(clk), .rst(frst), .tick(tick), .cand({lp5_3, lp5_2, lp5_1, lp5_0}), .cfg(cfg[1904:1868]), .o(g[44]));
-  weft_ble #(.SEL_W(4)) u_ble5_5 (.clk(clk), .rst(frst), .tick(tick), .cand({lp5_3, lp5_2, lp5_1, lp5_0}), .cfg(cfg[1941:1905]), .o(g[45]));
-  weft_ble #(.SEL_W(4)) u_ble5_6 (.clk(clk), .rst(frst), .tick(tick), .cand({lp5_3, lp5_2, lp5_1, lp5_0}), .cfg(cfg[1978:1942]), .o(g[46]));
-  weft_ble #(.SEL_W(4)) u_ble5_7 (.clk(clk), .rst(frst), .tick(tick), .cand({lp5_3, lp5_2, lp5_1, lp5_0}), .cfg(cfg[2015:1979]), .o(g[47]));
+  weft_ble #(.SEL_W(4)) u_ble5_0 (.clk(clk), .rst(frst[5]), .tick(tick), .cand({lp5_3, lp5_2, lp5_1, lp5_0}), .cfg(cfg[1756:1720]), .o(g[40]));
+  weft_ble #(.SEL_W(4)) u_ble5_1 (.clk(clk), .rst(frst[5]), .tick(tick), .cand({lp5_3, lp5_2, lp5_1, lp5_0}), .cfg(cfg[1793:1757]), .o(g[41]));
+  weft_ble #(.SEL_W(4)) u_ble5_2 (.clk(clk), .rst(frst[5]), .tick(tick), .cand({lp5_3, lp5_2, lp5_1, lp5_0}), .cfg(cfg[1830:1794]), .o(g[42]));
+  weft_ble #(.SEL_W(4)) u_ble5_3 (.clk(clk), .rst(frst[5]), .tick(tick), .cand({lp5_3, lp5_2, lp5_1, lp5_0}), .cfg(cfg[1867:1831]), .o(g[43]));
+  weft_ble #(.SEL_W(4)) u_ble5_4 (.clk(clk), .rst(frst[5]), .tick(tick), .cand({lp5_3, lp5_2, lp5_1, lp5_0}), .cfg(cfg[1904:1868]), .o(g[44]));
+  weft_ble #(.SEL_W(4)) u_ble5_5 (.clk(clk), .rst(frst[5]), .tick(tick), .cand({lp5_3, lp5_2, lp5_1, lp5_0}), .cfg(cfg[1941:1905]), .o(g[45]));
+  weft_ble #(.SEL_W(4)) u_ble5_6 (.clk(clk), .rst(frst[5]), .tick(tick), .cand({lp5_3, lp5_2, lp5_1, lp5_0}), .cfg(cfg[1978:1942]), .o(g[46]));
+  weft_ble #(.SEL_W(4)) u_ble5_7 (.clk(clk), .rst(frst[5]), .tick(tick), .cand({lp5_3, lp5_2, lp5_1, lp5_0}), .cfg(cfg[2015:1979]), .o(g[47]));
   // ---- cluster 6
   wire [11:0] ci6;
   wire [15:0] cc6_0 = {g[39], g[29], g[99], g[71], g[0], g[105], g[65], g[94], g[67], g[92], g[17], g[95], g[43], g[9], g[120], g[70]};
@@ -304,14 +304,14 @@ module weft_fabric (
   wire [15:0] lp6_1 = {loc6[19], loc6[18], loc6[17], loc6[15], loc6[14], loc6[13], loc6[12], loc6[10], loc6[9], loc6[8], loc6[7], loc6[5], loc6[4], loc6[3], loc6[2], loc6[0]};
   wire [15:0] lp6_2 = {loc6[19], loc6[18], loc6[16], loc6[15], loc6[14], loc6[13], loc6[11], loc6[10], loc6[9], loc6[8], loc6[6], loc6[5], loc6[4], loc6[3], loc6[1], loc6[0]};
   wire [15:0] lp6_3 = {loc6[19], loc6[17], loc6[16], loc6[15], loc6[14], loc6[12], loc6[11], loc6[10], loc6[9], loc6[7], loc6[6], loc6[5], loc6[4], loc6[2], loc6[1], loc6[0]};
-  weft_ble #(.SEL_W(4)) u_ble6_0 (.clk(clk), .rst(frst), .tick(tick), .cand({lp6_3, lp6_2, lp6_1, lp6_0}), .cfg(cfg[2100:2064]), .o(g[48]));
-  weft_ble #(.SEL_W(4)) u_ble6_1 (.clk(clk), .rst(frst), .tick(tick), .cand({lp6_3, lp6_2, lp6_1, lp6_0}), .cfg(cfg[2137:2101]), .o(g[49]));
-  weft_ble #(.SEL_W(4)) u_ble6_2 (.clk(clk), .rst(frst), .tick(tick), .cand({lp6_3, lp6_2, lp6_1, lp6_0}), .cfg(cfg[2174:2138]), .o(g[50]));
-  weft_ble #(.SEL_W(4)) u_ble6_3 (.clk(clk), .rst(frst), .tick(tick), .cand({lp6_3, lp6_2, lp6_1, lp6_0}), .cfg(cfg[2211:2175]), .o(g[51]));
-  weft_ble #(.SEL_W(4)) u_ble6_4 (.clk(clk), .rst(frst), .tick(tick), .cand({lp6_3, lp6_2, lp6_1, lp6_0}), .cfg(cfg[2248:2212]), .o(g[52]));
-  weft_ble #(.SEL_W(4)) u_ble6_5 (.clk(clk), .rst(frst), .tick(tick), .cand({lp6_3, lp6_2, lp6_1, lp6_0}), .cfg(cfg[2285:2249]), .o(g[53]));
-  weft_ble #(.SEL_W(4)) u_ble6_6 (.clk(clk), .rst(frst), .tick(tick), .cand({lp6_3, lp6_2, lp6_1, lp6_0}), .cfg(cfg[2322:2286]), .o(g[54]));
-  weft_ble #(.SEL_W(4)) u_ble6_7 (.clk(clk), .rst(frst), .tick(tick), .cand({lp6_3, lp6_2, lp6_1, lp6_0}), .cfg(cfg[2359:2323]), .o(g[55]));
+  weft_ble #(.SEL_W(4)) u_ble6_0 (.clk(clk), .rst(frst[6]), .tick(tick), .cand({lp6_3, lp6_2, lp6_1, lp6_0}), .cfg(cfg[2100:2064]), .o(g[48]));
+  weft_ble #(.SEL_W(4)) u_ble6_1 (.clk(clk), .rst(frst[6]), .tick(tick), .cand({lp6_3, lp6_2, lp6_1, lp6_0}), .cfg(cfg[2137:2101]), .o(g[49]));
+  weft_ble #(.SEL_W(4)) u_ble6_2 (.clk(clk), .rst(frst[6]), .tick(tick), .cand({lp6_3, lp6_2, lp6_1, lp6_0}), .cfg(cfg[2174:2138]), .o(g[50]));
+  weft_ble #(.SEL_W(4)) u_ble6_3 (.clk(clk), .rst(frst[6]), .tick(tick), .cand({lp6_3, lp6_2, lp6_1, lp6_0}), .cfg(cfg[2211:2175]), .o(g[51]));
+  weft_ble #(.SEL_W(4)) u_ble6_4 (.clk(clk), .rst(frst[6]), .tick(tick), .cand({lp6_3, lp6_2, lp6_1, lp6_0}), .cfg(cfg[2248:2212]), .o(g[52]));
+  weft_ble #(.SEL_W(4)) u_ble6_5 (.clk(clk), .rst(frst[6]), .tick(tick), .cand({lp6_3, lp6_2, lp6_1, lp6_0}), .cfg(cfg[2285:2249]), .o(g[53]));
+  weft_ble #(.SEL_W(4)) u_ble6_6 (.clk(clk), .rst(frst[6]), .tick(tick), .cand({lp6_3, lp6_2, lp6_1, lp6_0}), .cfg(cfg[2322:2286]), .o(g[54]));
+  weft_ble #(.SEL_W(4)) u_ble6_7 (.clk(clk), .rst(frst[6]), .tick(tick), .cand({lp6_3, lp6_2, lp6_1, lp6_0}), .cfg(cfg[2359:2323]), .o(g[55]));
   // ---- cluster 7
   wire [11:0] ci7;
   wire [15:0] cc7_0 = {g[52], g[110], g[91], g[72], g[54], g[28], g[104], g[6], g[85], g[48], g[74], g[30], g[22], g[55], g[49], g[112]};
@@ -343,14 +343,14 @@ module weft_fabric (
   wire [15:0] lp7_1 = {loc7[19], loc7[18], loc7[17], loc7[15], loc7[14], loc7[13], loc7[12], loc7[10], loc7[9], loc7[8], loc7[7], loc7[5], loc7[4], loc7[3], loc7[2], loc7[0]};
   wire [15:0] lp7_2 = {loc7[19], loc7[18], loc7[16], loc7[15], loc7[14], loc7[13], loc7[11], loc7[10], loc7[9], loc7[8], loc7[6], loc7[5], loc7[4], loc7[3], loc7[1], loc7[0]};
   wire [15:0] lp7_3 = {loc7[19], loc7[17], loc7[16], loc7[15], loc7[14], loc7[12], loc7[11], loc7[10], loc7[9], loc7[7], loc7[6], loc7[5], loc7[4], loc7[2], loc7[1], loc7[0]};
-  weft_ble #(.SEL_W(4)) u_ble7_0 (.clk(clk), .rst(frst), .tick(tick), .cand({lp7_3, lp7_2, lp7_1, lp7_0}), .cfg(cfg[2444:2408]), .o(g[56]));
-  weft_ble #(.SEL_W(4)) u_ble7_1 (.clk(clk), .rst(frst), .tick(tick), .cand({lp7_3, lp7_2, lp7_1, lp7_0}), .cfg(cfg[2481:2445]), .o(g[57]));
-  weft_ble #(.SEL_W(4)) u_ble7_2 (.clk(clk), .rst(frst), .tick(tick), .cand({lp7_3, lp7_2, lp7_1, lp7_0}), .cfg(cfg[2518:2482]), .o(g[58]));
-  weft_ble #(.SEL_W(4)) u_ble7_3 (.clk(clk), .rst(frst), .tick(tick), .cand({lp7_3, lp7_2, lp7_1, lp7_0}), .cfg(cfg[2555:2519]), .o(g[59]));
-  weft_ble #(.SEL_W(4)) u_ble7_4 (.clk(clk), .rst(frst), .tick(tick), .cand({lp7_3, lp7_2, lp7_1, lp7_0}), .cfg(cfg[2592:2556]), .o(g[60]));
-  weft_ble #(.SEL_W(4)) u_ble7_5 (.clk(clk), .rst(frst), .tick(tick), .cand({lp7_3, lp7_2, lp7_1, lp7_0}), .cfg(cfg[2629:2593]), .o(g[61]));
-  weft_ble #(.SEL_W(4)) u_ble7_6 (.clk(clk), .rst(frst), .tick(tick), .cand({lp7_3, lp7_2, lp7_1, lp7_0}), .cfg(cfg[2666:2630]), .o(g[62]));
-  weft_ble #(.SEL_W(4)) u_ble7_7 (.clk(clk), .rst(frst), .tick(tick), .cand({lp7_3, lp7_2, lp7_1, lp7_0}), .cfg(cfg[2703:2667]), .o(g[63]));
+  weft_ble #(.SEL_W(4)) u_ble7_0 (.clk(clk), .rst(frst[7]), .tick(tick), .cand({lp7_3, lp7_2, lp7_1, lp7_0}), .cfg(cfg[2444:2408]), .o(g[56]));
+  weft_ble #(.SEL_W(4)) u_ble7_1 (.clk(clk), .rst(frst[7]), .tick(tick), .cand({lp7_3, lp7_2, lp7_1, lp7_0}), .cfg(cfg[2481:2445]), .o(g[57]));
+  weft_ble #(.SEL_W(4)) u_ble7_2 (.clk(clk), .rst(frst[7]), .tick(tick), .cand({lp7_3, lp7_2, lp7_1, lp7_0}), .cfg(cfg[2518:2482]), .o(g[58]));
+  weft_ble #(.SEL_W(4)) u_ble7_3 (.clk(clk), .rst(frst[7]), .tick(tick), .cand({lp7_3, lp7_2, lp7_1, lp7_0}), .cfg(cfg[2555:2519]), .o(g[59]));
+  weft_ble #(.SEL_W(4)) u_ble7_4 (.clk(clk), .rst(frst[7]), .tick(tick), .cand({lp7_3, lp7_2, lp7_1, lp7_0}), .cfg(cfg[2592:2556]), .o(g[60]));
+  weft_ble #(.SEL_W(4)) u_ble7_5 (.clk(clk), .rst(frst[7]), .tick(tick), .cand({lp7_3, lp7_2, lp7_1, lp7_0}), .cfg(cfg[2629:2593]), .o(g[61]));
+  weft_ble #(.SEL_W(4)) u_ble7_6 (.clk(clk), .rst(frst[7]), .tick(tick), .cand({lp7_3, lp7_2, lp7_1, lp7_0}), .cfg(cfg[2666:2630]), .o(g[62]));
+  weft_ble #(.SEL_W(4)) u_ble7_7 (.clk(clk), .rst(frst[7]), .tick(tick), .cand({lp7_3, lp7_2, lp7_1, lp7_0}), .cfg(cfg[2703:2667]), .o(g[63]));
   // ---- cluster 8
   wire [11:0] ci8;
   wire [15:0] cc8_0 = {g[99], g[51], g[62], g[36], g[110], g[120], g[50], g[121], g[44], g[100], g[83], g[33], g[7], g[85], g[49], g[74]};
@@ -382,14 +382,14 @@ module weft_fabric (
   wire [15:0] lp8_1 = {loc8[19], loc8[18], loc8[17], loc8[15], loc8[14], loc8[13], loc8[12], loc8[10], loc8[9], loc8[8], loc8[7], loc8[5], loc8[4], loc8[3], loc8[2], loc8[0]};
   wire [15:0] lp8_2 = {loc8[19], loc8[18], loc8[16], loc8[15], loc8[14], loc8[13], loc8[11], loc8[10], loc8[9], loc8[8], loc8[6], loc8[5], loc8[4], loc8[3], loc8[1], loc8[0]};
   wire [15:0] lp8_3 = {loc8[19], loc8[17], loc8[16], loc8[15], loc8[14], loc8[12], loc8[11], loc8[10], loc8[9], loc8[7], loc8[6], loc8[5], loc8[4], loc8[2], loc8[1], loc8[0]};
-  weft_ble #(.SEL_W(4)) u_ble8_0 (.clk(clk), .rst(frst), .tick(tick), .cand({lp8_3, lp8_2, lp8_1, lp8_0}), .cfg(cfg[2788:2752]), .o(g[64]));
-  weft_ble #(.SEL_W(4)) u_ble8_1 (.clk(clk), .rst(frst), .tick(tick), .cand({lp8_3, lp8_2, lp8_1, lp8_0}), .cfg(cfg[2825:2789]), .o(g[65]));
-  weft_ble #(.SEL_W(4)) u_ble8_2 (.clk(clk), .rst(frst), .tick(tick), .cand({lp8_3, lp8_2, lp8_1, lp8_0}), .cfg(cfg[2862:2826]), .o(g[66]));
-  weft_ble #(.SEL_W(4)) u_ble8_3 (.clk(clk), .rst(frst), .tick(tick), .cand({lp8_3, lp8_2, lp8_1, lp8_0}), .cfg(cfg[2899:2863]), .o(g[67]));
-  weft_ble #(.SEL_W(4)) u_ble8_4 (.clk(clk), .rst(frst), .tick(tick), .cand({lp8_3, lp8_2, lp8_1, lp8_0}), .cfg(cfg[2936:2900]), .o(g[68]));
-  weft_ble #(.SEL_W(4)) u_ble8_5 (.clk(clk), .rst(frst), .tick(tick), .cand({lp8_3, lp8_2, lp8_1, lp8_0}), .cfg(cfg[2973:2937]), .o(g[69]));
-  weft_ble #(.SEL_W(4)) u_ble8_6 (.clk(clk), .rst(frst), .tick(tick), .cand({lp8_3, lp8_2, lp8_1, lp8_0}), .cfg(cfg[3010:2974]), .o(g[70]));
-  weft_ble #(.SEL_W(4)) u_ble8_7 (.clk(clk), .rst(frst), .tick(tick), .cand({lp8_3, lp8_2, lp8_1, lp8_0}), .cfg(cfg[3047:3011]), .o(g[71]));
+  weft_ble #(.SEL_W(4)) u_ble8_0 (.clk(clk), .rst(frst[8]), .tick(tick), .cand({lp8_3, lp8_2, lp8_1, lp8_0}), .cfg(cfg[2788:2752]), .o(g[64]));
+  weft_ble #(.SEL_W(4)) u_ble8_1 (.clk(clk), .rst(frst[8]), .tick(tick), .cand({lp8_3, lp8_2, lp8_1, lp8_0}), .cfg(cfg[2825:2789]), .o(g[65]));
+  weft_ble #(.SEL_W(4)) u_ble8_2 (.clk(clk), .rst(frst[8]), .tick(tick), .cand({lp8_3, lp8_2, lp8_1, lp8_0}), .cfg(cfg[2862:2826]), .o(g[66]));
+  weft_ble #(.SEL_W(4)) u_ble8_3 (.clk(clk), .rst(frst[8]), .tick(tick), .cand({lp8_3, lp8_2, lp8_1, lp8_0}), .cfg(cfg[2899:2863]), .o(g[67]));
+  weft_ble #(.SEL_W(4)) u_ble8_4 (.clk(clk), .rst(frst[8]), .tick(tick), .cand({lp8_3, lp8_2, lp8_1, lp8_0}), .cfg(cfg[2936:2900]), .o(g[68]));
+  weft_ble #(.SEL_W(4)) u_ble8_5 (.clk(clk), .rst(frst[8]), .tick(tick), .cand({lp8_3, lp8_2, lp8_1, lp8_0}), .cfg(cfg[2973:2937]), .o(g[69]));
+  weft_ble #(.SEL_W(4)) u_ble8_6 (.clk(clk), .rst(frst[8]), .tick(tick), .cand({lp8_3, lp8_2, lp8_1, lp8_0}), .cfg(cfg[3010:2974]), .o(g[70]));
+  weft_ble #(.SEL_W(4)) u_ble8_7 (.clk(clk), .rst(frst[8]), .tick(tick), .cand({lp8_3, lp8_2, lp8_1, lp8_0}), .cfg(cfg[3047:3011]), .o(g[71]));
   // ---- cluster 9
   wire [11:0] ci9;
   wire [15:0] cc9_0 = {g[107], g[98], g[93], g[17], g[112], g[16], g[70], g[19], g[64], g[91], g[95], g[121], g[31], g[97], g[23], g[82]};
@@ -421,14 +421,14 @@ module weft_fabric (
   wire [15:0] lp9_1 = {loc9[19], loc9[18], loc9[17], loc9[15], loc9[14], loc9[13], loc9[12], loc9[10], loc9[9], loc9[8], loc9[7], loc9[5], loc9[4], loc9[3], loc9[2], loc9[0]};
   wire [15:0] lp9_2 = {loc9[19], loc9[18], loc9[16], loc9[15], loc9[14], loc9[13], loc9[11], loc9[10], loc9[9], loc9[8], loc9[6], loc9[5], loc9[4], loc9[3], loc9[1], loc9[0]};
   wire [15:0] lp9_3 = {loc9[19], loc9[17], loc9[16], loc9[15], loc9[14], loc9[12], loc9[11], loc9[10], loc9[9], loc9[7], loc9[6], loc9[5], loc9[4], loc9[2], loc9[1], loc9[0]};
-  weft_ble #(.SEL_W(4)) u_ble9_0 (.clk(clk), .rst(frst), .tick(tick), .cand({lp9_3, lp9_2, lp9_1, lp9_0}), .cfg(cfg[3132:3096]), .o(g[72]));
-  weft_ble #(.SEL_W(4)) u_ble9_1 (.clk(clk), .rst(frst), .tick(tick), .cand({lp9_3, lp9_2, lp9_1, lp9_0}), .cfg(cfg[3169:3133]), .o(g[73]));
-  weft_ble #(.SEL_W(4)) u_ble9_2 (.clk(clk), .rst(frst), .tick(tick), .cand({lp9_3, lp9_2, lp9_1, lp9_0}), .cfg(cfg[3206:3170]), .o(g[74]));
-  weft_ble #(.SEL_W(4)) u_ble9_3 (.clk(clk), .rst(frst), .tick(tick), .cand({lp9_3, lp9_2, lp9_1, lp9_0}), .cfg(cfg[3243:3207]), .o(g[75]));
-  weft_ble #(.SEL_W(4)) u_ble9_4 (.clk(clk), .rst(frst), .tick(tick), .cand({lp9_3, lp9_2, lp9_1, lp9_0}), .cfg(cfg[3280:3244]), .o(g[76]));
-  weft_ble #(.SEL_W(4)) u_ble9_5 (.clk(clk), .rst(frst), .tick(tick), .cand({lp9_3, lp9_2, lp9_1, lp9_0}), .cfg(cfg[3317:3281]), .o(g[77]));
-  weft_ble #(.SEL_W(4)) u_ble9_6 (.clk(clk), .rst(frst), .tick(tick), .cand({lp9_3, lp9_2, lp9_1, lp9_0}), .cfg(cfg[3354:3318]), .o(g[78]));
-  weft_ble #(.SEL_W(4)) u_ble9_7 (.clk(clk), .rst(frst), .tick(tick), .cand({lp9_3, lp9_2, lp9_1, lp9_0}), .cfg(cfg[3391:3355]), .o(g[79]));
+  weft_ble #(.SEL_W(4)) u_ble9_0 (.clk(clk), .rst(frst[9]), .tick(tick), .cand({lp9_3, lp9_2, lp9_1, lp9_0}), .cfg(cfg[3132:3096]), .o(g[72]));
+  weft_ble #(.SEL_W(4)) u_ble9_1 (.clk(clk), .rst(frst[9]), .tick(tick), .cand({lp9_3, lp9_2, lp9_1, lp9_0}), .cfg(cfg[3169:3133]), .o(g[73]));
+  weft_ble #(.SEL_W(4)) u_ble9_2 (.clk(clk), .rst(frst[9]), .tick(tick), .cand({lp9_3, lp9_2, lp9_1, lp9_0}), .cfg(cfg[3206:3170]), .o(g[74]));
+  weft_ble #(.SEL_W(4)) u_ble9_3 (.clk(clk), .rst(frst[9]), .tick(tick), .cand({lp9_3, lp9_2, lp9_1, lp9_0}), .cfg(cfg[3243:3207]), .o(g[75]));
+  weft_ble #(.SEL_W(4)) u_ble9_4 (.clk(clk), .rst(frst[9]), .tick(tick), .cand({lp9_3, lp9_2, lp9_1, lp9_0}), .cfg(cfg[3280:3244]), .o(g[76]));
+  weft_ble #(.SEL_W(4)) u_ble9_5 (.clk(clk), .rst(frst[9]), .tick(tick), .cand({lp9_3, lp9_2, lp9_1, lp9_0}), .cfg(cfg[3317:3281]), .o(g[77]));
+  weft_ble #(.SEL_W(4)) u_ble9_6 (.clk(clk), .rst(frst[9]), .tick(tick), .cand({lp9_3, lp9_2, lp9_1, lp9_0}), .cfg(cfg[3354:3318]), .o(g[78]));
+  weft_ble #(.SEL_W(4)) u_ble9_7 (.clk(clk), .rst(frst[9]), .tick(tick), .cand({lp9_3, lp9_2, lp9_1, lp9_0}), .cfg(cfg[3391:3355]), .o(g[79]));
   // ---- cluster 10
   wire [11:0] ci10;
   wire [15:0] cc10_0 = {g[44], g[77], g[71], g[102], g[16], g[116], g[18], g[95], g[15], g[121], g[24], g[108], g[74], g[89], g[52], g[92]};
@@ -460,14 +460,14 @@ module weft_fabric (
   wire [15:0] lp10_1 = {loc10[19], loc10[18], loc10[17], loc10[15], loc10[14], loc10[13], loc10[12], loc10[10], loc10[9], loc10[8], loc10[7], loc10[5], loc10[4], loc10[3], loc10[2], loc10[0]};
   wire [15:0] lp10_2 = {loc10[19], loc10[18], loc10[16], loc10[15], loc10[14], loc10[13], loc10[11], loc10[10], loc10[9], loc10[8], loc10[6], loc10[5], loc10[4], loc10[3], loc10[1], loc10[0]};
   wire [15:0] lp10_3 = {loc10[19], loc10[17], loc10[16], loc10[15], loc10[14], loc10[12], loc10[11], loc10[10], loc10[9], loc10[7], loc10[6], loc10[5], loc10[4], loc10[2], loc10[1], loc10[0]};
-  weft_ble #(.SEL_W(4)) u_ble10_0 (.clk(clk), .rst(frst), .tick(tick), .cand({lp10_3, lp10_2, lp10_1, lp10_0}), .cfg(cfg[3476:3440]), .o(g[80]));
-  weft_ble #(.SEL_W(4)) u_ble10_1 (.clk(clk), .rst(frst), .tick(tick), .cand({lp10_3, lp10_2, lp10_1, lp10_0}), .cfg(cfg[3513:3477]), .o(g[81]));
-  weft_ble #(.SEL_W(4)) u_ble10_2 (.clk(clk), .rst(frst), .tick(tick), .cand({lp10_3, lp10_2, lp10_1, lp10_0}), .cfg(cfg[3550:3514]), .o(g[82]));
-  weft_ble #(.SEL_W(4)) u_ble10_3 (.clk(clk), .rst(frst), .tick(tick), .cand({lp10_3, lp10_2, lp10_1, lp10_0}), .cfg(cfg[3587:3551]), .o(g[83]));
-  weft_ble #(.SEL_W(4)) u_ble10_4 (.clk(clk), .rst(frst), .tick(tick), .cand({lp10_3, lp10_2, lp10_1, lp10_0}), .cfg(cfg[3624:3588]), .o(g[84]));
-  weft_ble #(.SEL_W(4)) u_ble10_5 (.clk(clk), .rst(frst), .tick(tick), .cand({lp10_3, lp10_2, lp10_1, lp10_0}), .cfg(cfg[3661:3625]), .o(g[85]));
-  weft_ble #(.SEL_W(4)) u_ble10_6 (.clk(clk), .rst(frst), .tick(tick), .cand({lp10_3, lp10_2, lp10_1, lp10_0}), .cfg(cfg[3698:3662]), .o(g[86]));
-  weft_ble #(.SEL_W(4)) u_ble10_7 (.clk(clk), .rst(frst), .tick(tick), .cand({lp10_3, lp10_2, lp10_1, lp10_0}), .cfg(cfg[3735:3699]), .o(g[87]));
+  weft_ble #(.SEL_W(4)) u_ble10_0 (.clk(clk), .rst(frst[10]), .tick(tick), .cand({lp10_3, lp10_2, lp10_1, lp10_0}), .cfg(cfg[3476:3440]), .o(g[80]));
+  weft_ble #(.SEL_W(4)) u_ble10_1 (.clk(clk), .rst(frst[10]), .tick(tick), .cand({lp10_3, lp10_2, lp10_1, lp10_0}), .cfg(cfg[3513:3477]), .o(g[81]));
+  weft_ble #(.SEL_W(4)) u_ble10_2 (.clk(clk), .rst(frst[10]), .tick(tick), .cand({lp10_3, lp10_2, lp10_1, lp10_0}), .cfg(cfg[3550:3514]), .o(g[82]));
+  weft_ble #(.SEL_W(4)) u_ble10_3 (.clk(clk), .rst(frst[10]), .tick(tick), .cand({lp10_3, lp10_2, lp10_1, lp10_0}), .cfg(cfg[3587:3551]), .o(g[83]));
+  weft_ble #(.SEL_W(4)) u_ble10_4 (.clk(clk), .rst(frst[10]), .tick(tick), .cand({lp10_3, lp10_2, lp10_1, lp10_0}), .cfg(cfg[3624:3588]), .o(g[84]));
+  weft_ble #(.SEL_W(4)) u_ble10_5 (.clk(clk), .rst(frst[10]), .tick(tick), .cand({lp10_3, lp10_2, lp10_1, lp10_0}), .cfg(cfg[3661:3625]), .o(g[85]));
+  weft_ble #(.SEL_W(4)) u_ble10_6 (.clk(clk), .rst(frst[10]), .tick(tick), .cand({lp10_3, lp10_2, lp10_1, lp10_0}), .cfg(cfg[3698:3662]), .o(g[86]));
+  weft_ble #(.SEL_W(4)) u_ble10_7 (.clk(clk), .rst(frst[10]), .tick(tick), .cand({lp10_3, lp10_2, lp10_1, lp10_0}), .cfg(cfg[3735:3699]), .o(g[87]));
   // ---- cluster 11
   wire [11:0] ci11;
   wire [15:0] cc11_0 = {g[21], g[72], g[82], g[28], g[78], g[98], g[110], g[80], g[25], g[47], g[62], g[34], g[54], g[11], g[96], g[112]};
@@ -499,14 +499,14 @@ module weft_fabric (
   wire [15:0] lp11_1 = {loc11[19], loc11[18], loc11[17], loc11[15], loc11[14], loc11[13], loc11[12], loc11[10], loc11[9], loc11[8], loc11[7], loc11[5], loc11[4], loc11[3], loc11[2], loc11[0]};
   wire [15:0] lp11_2 = {loc11[19], loc11[18], loc11[16], loc11[15], loc11[14], loc11[13], loc11[11], loc11[10], loc11[9], loc11[8], loc11[6], loc11[5], loc11[4], loc11[3], loc11[1], loc11[0]};
   wire [15:0] lp11_3 = {loc11[19], loc11[17], loc11[16], loc11[15], loc11[14], loc11[12], loc11[11], loc11[10], loc11[9], loc11[7], loc11[6], loc11[5], loc11[4], loc11[2], loc11[1], loc11[0]};
-  weft_ble #(.SEL_W(4)) u_ble11_0 (.clk(clk), .rst(frst), .tick(tick), .cand({lp11_3, lp11_2, lp11_1, lp11_0}), .cfg(cfg[3820:3784]), .o(g[88]));
-  weft_ble #(.SEL_W(4)) u_ble11_1 (.clk(clk), .rst(frst), .tick(tick), .cand({lp11_3, lp11_2, lp11_1, lp11_0}), .cfg(cfg[3857:3821]), .o(g[89]));
-  weft_ble #(.SEL_W(4)) u_ble11_2 (.clk(clk), .rst(frst), .tick(tick), .cand({lp11_3, lp11_2, lp11_1, lp11_0}), .cfg(cfg[3894:3858]), .o(g[90]));
-  weft_ble #(.SEL_W(4)) u_ble11_3 (.clk(clk), .rst(frst), .tick(tick), .cand({lp11_3, lp11_2, lp11_1, lp11_0}), .cfg(cfg[3931:3895]), .o(g[91]));
-  weft_ble #(.SEL_W(4)) u_ble11_4 (.clk(clk), .rst(frst), .tick(tick), .cand({lp11_3, lp11_2, lp11_1, lp11_0}), .cfg(cfg[3968:3932]), .o(g[92]));
-  weft_ble #(.SEL_W(4)) u_ble11_5 (.clk(clk), .rst(frst), .tick(tick), .cand({lp11_3, lp11_2, lp11_1, lp11_0}), .cfg(cfg[4005:3969]), .o(g[93]));
-  weft_ble #(.SEL_W(4)) u_ble11_6 (.clk(clk), .rst(frst), .tick(tick), .cand({lp11_3, lp11_2, lp11_1, lp11_0}), .cfg(cfg[4042:4006]), .o(g[94]));
-  weft_ble #(.SEL_W(4)) u_ble11_7 (.clk(clk), .rst(frst), .tick(tick), .cand({lp11_3, lp11_2, lp11_1, lp11_0}), .cfg(cfg[4079:4043]), .o(g[95]));
+  weft_ble #(.SEL_W(4)) u_ble11_0 (.clk(clk), .rst(frst[11]), .tick(tick), .cand({lp11_3, lp11_2, lp11_1, lp11_0}), .cfg(cfg[3820:3784]), .o(g[88]));
+  weft_ble #(.SEL_W(4)) u_ble11_1 (.clk(clk), .rst(frst[11]), .tick(tick), .cand({lp11_3, lp11_2, lp11_1, lp11_0}), .cfg(cfg[3857:3821]), .o(g[89]));
+  weft_ble #(.SEL_W(4)) u_ble11_2 (.clk(clk), .rst(frst[11]), .tick(tick), .cand({lp11_3, lp11_2, lp11_1, lp11_0}), .cfg(cfg[3894:3858]), .o(g[90]));
+  weft_ble #(.SEL_W(4)) u_ble11_3 (.clk(clk), .rst(frst[11]), .tick(tick), .cand({lp11_3, lp11_2, lp11_1, lp11_0}), .cfg(cfg[3931:3895]), .o(g[91]));
+  weft_ble #(.SEL_W(4)) u_ble11_4 (.clk(clk), .rst(frst[11]), .tick(tick), .cand({lp11_3, lp11_2, lp11_1, lp11_0}), .cfg(cfg[3968:3932]), .o(g[92]));
+  weft_ble #(.SEL_W(4)) u_ble11_5 (.clk(clk), .rst(frst[11]), .tick(tick), .cand({lp11_3, lp11_2, lp11_1, lp11_0}), .cfg(cfg[4005:3969]), .o(g[93]));
+  weft_ble #(.SEL_W(4)) u_ble11_6 (.clk(clk), .rst(frst[11]), .tick(tick), .cand({lp11_3, lp11_2, lp11_1, lp11_0}), .cfg(cfg[4042:4006]), .o(g[94]));
+  weft_ble #(.SEL_W(4)) u_ble11_7 (.clk(clk), .rst(frst[11]), .tick(tick), .cand({lp11_3, lp11_2, lp11_1, lp11_0}), .cfg(cfg[4079:4043]), .o(g[95]));
   // ---- global sinks
   wire [15:0] sk0 = {g[28], g[91], g[27], g[67], g[51], g[109], g[10], g[106], g[12], g[88], g[74], g[0], g[73], g[72], g[119], g[122]};  // uo0
   wire [15:0] sk1 = {g[121], g[57], g[65], g[86], g[21], g[40], g[36], g[102], g[61], g[22], g[104], g[66], g[41], g[75], g[31], g[122]};  // uo1
