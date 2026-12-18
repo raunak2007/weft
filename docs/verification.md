@@ -89,6 +89,15 @@ fabric hop against a per-hop budget instead of timing impossible 96-LUT chains t
 the routing muxes. Configuration latch outputs are false paths, because they are static
 while the fabric runs.
 
+The hop budget is 15 ns, checked at all three corners, which is about 10 ns typical. It
+is set from measurement, not hope. After detailed routing, the worst hop was about 14 ns
+at the slow corner (1.08 V, 125 °C) and about 9 ns typical. A bitstream whose deepest
+path between flip-flops is d LUTs therefore runs at up to 1 / (d × 15 ns) in the worst
+case, so a one-LUT-deep design runs at the full 50 MHz signoff clock. For hold, a cut
+output's earliest arrival is referenced to a real flip-flop's clock pin plus clock-to-Q
+and two mux levels (0.3 ns). Referencing the ideal clock instead made all 96 cuts fail
+hold by the clock insertion delay.
+
 ## Bugs the layers caught
 
 | Found by | Bug | Fix |
@@ -96,6 +105,8 @@ while the fabric runs.
 | GDS lint | config memory latches tripped `LINTER_ERROR_ON_LATCH` | latches kept on purpose, mapped to `sg13cmos5l_dlhrq` |
 | STA / GDS | timing repair OOM, WNS −276 ns, from STA following fabric loops | `weft_cut` buffers + `weft.sdc` hop budget, Yosys loops 10,389 → 0 |
 | Global routing | demand 91 %, Metal3 116 %, ~283K DRC violations | sparser crossbar (cand 32→16, cin 16→12), area −28 % |
+| Signoff STA | 66 of 76 slow-corner setup violations started at the single `run` flip-flop that releases fabric reset | `run` held in 13 identical flip-flops, one per cluster plus one for the hard blocks |
+| Signoff STA | hold failed on all 96 cuts at every corner, an SDC artifact | cut hold arrival referenced to a flip-flop clock pin |
 | Layer 3 SPI target | MOSI changed on the same clock as rising SCK, so the target sampled every byte one bit late (`0x9F` read as `0x3F`) | sample MISO into a flop on the rise, shift on the fall |
 | Layer 3 I2C, stretching | STOP released SDA while a target was still holding SCL low, so no STOP appeared on the bus | STOP waits for SCL high, like every data bit |
 

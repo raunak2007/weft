@@ -94,7 +94,12 @@ if { [info exists ::env(OPENLANE_SDC_IDEAL_CLOCKS)] && $::env(OPENLANE_SDC_IDEAL
 # clock period. The Weft toolchain then checks timing per bitstream by summing the
 # hops along a design's longest chain, using delays from this layout's SDF.
 
-set weft_hop_ns 10.0
+# Budget for one fabric hop (flip-flop or cut output -> global and local routing muxes
+# -> LUT -> next cut input), checked at every corner. Measured after detailed routing
+# (GDS run 50269122075): worst hop ~14 ns at nom_slow_1p08V_125C, ~9 ns at nom_typ.
+# 15 ns at the slow corner corresponds to ~10 ns typical. A bitstream whose deepest
+# path is d LUTs therefore runs at up to 1 / (d * 15 ns) in the worst case.
+set weft_hop_ns 15.0
 
 set weft_cuts [get_cells {*weft_cut}]
 puts "\[INFO] Weft: [llength $weft_cuts] fabric timing cut points"
