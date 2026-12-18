@@ -67,7 +67,9 @@
   "//": "Absolute die size",
   "FP_SIZING": "absolute",
 
-  "GRT_ALLOW_CONGESTION": 1,
+  "//": "Weft: 0 so a congested layout fails at global routing (~45 min) instead of",
+  "//": "spending hours in detailed routing; the congestion report is still produced.",
+  "GRT_ALLOW_CONGESTION": 0,
 
   "IO_PIN_H_LENGTH": 2,
   "IO_PIN_V_LENGTH": 2,

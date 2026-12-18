@@ -5,7 +5,9 @@ protocol is an ordinary Verilog design, compiled by Weft's own toolchain into a
 bitstream and loaded over SPI after power-up.
 
 The fabric has 96 basic logic elements (BLEs) in 12 clusters of 8. Each BLE is a
-4-input lookup table with an optional flip-flop. Two kinds of generic hard blocks sit
+4-input lookup table with an optional flip-flop. Each cluster has 12 input pins, each
+selecting one of 16 global signals, and each LUT pin selects one of 16 of the
+cluster's 20 signals. Two kinds of generic hard blocks sit
 beside them, because protocols spend most of their logic on counting and shifting:
 
 - four programmable timers that produce a one-cycle tick every N clocks, with
@@ -15,7 +17,7 @@ beside them, because protocols spend most of their logic on counting and shiftin
 
 The bitstream decides what every free pin does. The fabric reads `ui[3:0]`, `ui[7]`
 and the eight `uio` inputs, and drives `uo[6:0]` and the eight `uio` outputs together
-with their output enables. `ui[6:4]` and `uo[7]` are the host SPI port. The configuration memory is 163 frames of 32 bits, built from
+with their output enables. `ui[6:4]` and `uo[7]` are the host SPI port. The configuration memory is 138 frames of 32 bits, built from
 latches written one frame at a time.
 
 The toolchain (`sw/weft/`) runs Yosys to synthesise the user's Verilog into 4-input
@@ -24,7 +26,7 @@ the frames. The same architecture description (`sw/weft/arch.py`) generates both
 fabric RTL and the toolchain's routing model, so the two cannot drift apart. The
 toolchain rejects any design that would close a combinational loop through the fabric.
 
-As an example, the UART in `designs/uart.v` (115200 baud TX and RX) uses 37 of the 96
+As an example, the UART in `designs/uart.v` (115200 baud TX and RX) uses 38 of the 96
 BLEs and two timers.
 
 ## How to test

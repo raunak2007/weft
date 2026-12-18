@@ -439,9 +439,20 @@ class Placer:
 
 
 # ============================================================================ bitgen
+def assign_lut_pins(locs: list, pin_cands: list):
+    """Map LUT inputs (cluster-signal indices) to distinct LUT pins that can select them.
+    Returns perm with perm[j] = pin of input j, or None if impossible."""
+    from itertools import permutations
+    for perm in permutations(range(len(pin_cands)), len(locs)):
+        if all(locs[j] in pin_cands[k] for j, k in enumerate(perm)):
+            return list(perm)
+    return None
+
+
 def bitgen(d: Design, arch: Arch, pl: Placer) -> tuple[list, dict]:
     a = arch
     bits = [0] * a.ncfg
+    pin_cands = a.local_pin_cands()
 
     def put(name, value):
         off, w = a.field_map[name]
@@ -466,26 +477,25 @@ def bitgen(d: Design, arch: Arch, pl: Placer) -> tuple[list, dict]:
         for s in range(c * a.bles, (c + 1) * a.bles):
             i = pl.ble_at[s]
             name = a.ble_name(c, s - c * a.bles)
-            unused_sel = a.local_n  # selects a tied-off 0
             if i is None:
-                for k in range(4):
-                    put(f"{name}.in{k}", unused_sel)
-                continue
+                continue                     # all-zero config: LUT 0, output 0
             b = d.bles[i]
-            sels = []
+            locs = []                        # cluster-signal index of each LUT input
             for n in b.inputs:
                 if n in pl.driver and pl.slot_of[pl.driver[n]] // a.bles == c:
-                    sels.append(a.cin + pl.slot_of[pl.driver[n]] % a.bles)
+                    locs.append(a.cin + pl.slot_of[pl.driver[n]] % a.bles)
                 else:
-                    sels.append(pin_of_net[n])
-            while len(sels) < 4:
-                sels.append(unused_sel)
-            for k in range(4):
-                put(f"{name}.in{k}", sels[k])
+                    locs.append(pin_of_net[n])
+            perm = assign_lut_pins(locs, pin_cands)
+            if perm is None:
+                raise PnrError(f"{name}: inputs {locs} cannot be assigned to LUT pins "
+                               "(all in one excluded group)")
+            for j, k in enumerate(perm):
+                put(f"{name}.in{k}", pin_cands[k].index(locs[j]))
+            # pin k carries input j where perm[j] == k; unused pins are don't-cares
             table = 0
-            ni = len(b.inputs)
             for idx in range(16):
-                v = b.func([(idx >> k) & 1 for k in range(ni)])
+                v = b.func([(idx >> perm[j]) & 1 for j in range(len(locs))])
                 table |= (v & 1) << idx
             put(f"{name}.lut", table)
             put(f"{name}.ff", int(b.ff))
@@ -565,7 +575,21 @@ def compile_design(src, top, outdir: Path, arch: Arch | None = None, seed: int =
             best = (cost, pl)
         if cost < 5:
             break
-    frames, report = bitgen(d, arch, best[1])
+    try:
+        frames, report = bitgen(d, arch, best[1])
+    except PnrError:
+        # rare with a sparse local crossbar: try further placements until one assigns
+        for attempt in range(4, 12):
+            pl = Placer(d, arch, seed=seed + attempt)
+            pl.run(iters=iters, verbose=verbose)
+            try:
+                frames, report = bitgen(d, arch, pl)
+                best = (None, pl)
+                break
+            except PnrError:
+                continue
+        else:
+            raise
     (outdir / f"{top}.bit.hex").write_text("".join(f"{w:08x}\n" for w in frames))
     (outdir / f"{top}.report.json").write_text(json.dumps(report, indent=1))
     return frames, report, d, best[1]

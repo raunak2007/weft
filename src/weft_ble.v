@@ -1,6 +1,8 @@
 /*
- * Weft basic logic element: LUT4 with a full local input crossbar and an optional
- * D flip-flop with clock enable. cfg (LSB first) = lut[15:0], in0..in3 (SEL_W each),
+ * Weft basic logic element: LUT4 with one local input mux per LUT pin and an optional
+ * D flip-flop with clock enable. cand holds one candidate vector per pin (pin k at
+ * cand[k*2**SEL_W +: 2**SEL_W]); the generator decides which cluster signals each
+ * pin sees (sw/weft/arch.py local_pin_cands). cfg (LSB first) = lut[15:0], in0..in3 (SEL_W each),
  * ff, init, ce[2:0] (0: always, 1..4: timer tick 0..3, 5..7: always).
  * While rst is high the output is forced to 0, so a partly loaded configuration can
  * never form a running ring oscillator.
@@ -15,12 +17,12 @@
 `default_nettype none
 
 module weft_ble #(
-    parameter SEL_W = 5   // local candidates = 2**SEL_W (unused ones tied to 0)
+    parameter SEL_W = 4   // candidates per pin = 2**SEL_W (unused ones tied to 0)
 ) (
     input  wire                     clk,
     input  wire                     rst,    // synchronous: q <= init
     input  wire [3:0]               tick,
-    input  wire [(1<<SEL_W)-1:0]    cand,
+    input  wire [4*(1<<SEL_W)-1:0]  cand,
     input  wire [16+4*SEL_W+4:0]    cfg,
     output wire                     o
 );
@@ -33,7 +35,12 @@ module weft_ble #(
   wire             init  = cfg[16 + 4*SEL_W + 1];
   wire [2:0]       cesel = cfg[16 + 4*SEL_W + 2 +: 3];
 
-  wire [3:0] a = {cand[s3], cand[s2], cand[s1], cand[s0]};
+  localparam N = 1 << SEL_W;
+  wire [N-1:0] c0 = cand[0 +: N];
+  wire [N-1:0] c1 = cand[N +: N];
+  wire [N-1:0] c2 = cand[2*N +: N];
+  wire [N-1:0] c3 = cand[3*N +: N];
+  wire [3:0] a = {c3[s3], c2[s2], c1[s1], c0[s0]};
   wire       f;
 `ifdef WEFT_ASIC
   sg13cmos5l_buf_1 weft_cut (.A(lut[a]), .X(f));

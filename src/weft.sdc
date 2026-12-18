@@ -110,6 +110,6 @@ set_output_delay [expr $::env(CLOCK_PERIOD) - $weft_hop_ns] -clock $clocks [get_
 set weft_cfg [get_cells -filter "ref_name =~ sg13cmos5l_dlhrq*" *]
 puts "\[INFO] Weft: [llength $weft_cfg] configuration latches"
 if { [llength $weft_cfg] < 4000 } {
-    error "Weft: expected about 5206 configuration latches, found [llength $weft_cfg]"
+    error "Weft: expected about 4402 configuration latches, found [llength $weft_cfg]"
 }
 set_false_path -through [get_pins -of_objects $weft_cfg -filter "direction == output"]

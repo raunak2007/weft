@@ -80,16 +80,23 @@ def gen(a: Arch) -> str:
             o, wd = fm[f"c{c}.cin{i}"]
             w(f"  wire [{(1 << W) - 1}:0] cc{c}_{i} = {cand_vec(cands)};")
             w(f"  assign ci{c}[{i}] = cc{c}_{i}[cfg[{o + wd - 1}:{o}]];")
-        lpad = (1 << lsel) - a.local_n
         q = f"g[{(c + 1) * a.bles - 1}:{c * a.bles}]"
-        loc = f"{{{lpad}'d0, {q}, ci{c}}}" if lpad else f"{{{q}, ci{c}}}"
-        w(f"  wire [{(1 << lsel) - 1}:0] loc{c} = {loc};")
+        w(f"  wire [{a.local_n - 1}:0] loc{c} = {{{q}, ci{c}}};")
+        pins = []
+        for k, lst in enumerate(a.local_pin_cands()):
+            lpad = (1 << lsel) - len(lst)
+            terms = [f"loc{c}[{l}]" for l in reversed(lst)]
+            if lpad:
+                terms = [f"{lpad}'d0"] + terms
+            w(f"  wire [{(1 << lsel) - 1}:0] lp{c}_{k} = {{{', '.join(terms)}}};")
+            pins.append(f"lp{c}_{k}")
+        lp = "{" + ", ".join(reversed(pins)) + "}"
         for b in range(a.bles):
             n = a.ble_name(c, b)
             o0 = fm[f"{n}.lut"][0]
             o1 = fm[f"{n}.init"][0]
             o1 = fm[f"{n}.ce"][0] + fm[f"{n}.ce"][1] - 1
-            w(f"  weft_ble #(.SEL_W({lsel})) u_{n} (.clk(clk), .rst(frst), .tick(tick), .cand(loc{c}), "
+            w(f"  weft_ble #(.SEL_W({lsel})) u_{n} (.clk(clk), .rst(frst), .tick(tick), .cand({lp}), "
               f".cfg(cfg[{o1}:{o0}]), .o(g[{c * a.bles + b}]));")
     w("  // ---- global sinks")
     allsink = []

@@ -9,7 +9,8 @@ Topology (two-level, every route is exactly one global hop + one local hop):
         v                       (sparse, balanced pseudo-random pattern)
   cluster c: I input pins + B local BLE outputs
         |
-        |  each LUT input is a mux over all I + B cluster signals (full local crossbar)
+        |  each LUT input is a mux over L of the I + B cluster signals (sparse local
+        |  crossbar, see local_pin_cands; LUT input permutation makes it lossless)
         v
   BLE = LUT4 + optional D flip-flop (configurable reset value and clock enable:
         always, or one of the timer ticks)
@@ -38,8 +39,9 @@ def clog2(n: int) -> int:
 class Arch:
     clusters: int = 12        # C
     bles: int = 8             # B, BLEs per cluster
-    cin: int = 16             # I, cluster input pins
-    cand: int = 32            # S, candidates per cluster input / global sink
+    cin: int = 12             # I, cluster input pins
+    cand: int = 16            # S, candidates per cluster input / global sink
+    local_cand: int = 16      # L, cluster signals each LUT input pin can select
     lut_k: int = 4
     timers: int = 4
     ports: int = 2
@@ -81,7 +83,23 @@ class Arch:
 
     @property
     def local_sel_w(self) -> int:
-        return clog2(self.local_n)
+        return clog2(min(self.local_n, self.local_cand))
+
+    def local_pin_cands(self) -> list:
+        """[k] -> cluster-signal indices LUT input pin k can select (same for every BLE).
+        Cluster signal L is cluster input L for L < cin, else BLE output L - cin.
+        Full crossbar when every signal fits; otherwise the signals are split into
+        lut_k + 1 groups (L mod (lut_k + 1)) and pin k sees all groups but group k.
+        Because LUT inputs are interchangeable, any set of distinct inputs can then be
+        assigned to pins unless all lut_k of them fall in one excluded group (Hall's
+        theorem); the place-and-route retries another placement in that case."""
+        if self.local_n <= self.local_cand:
+            return [list(range(self.local_n)) for _ in range(self.lut_k)]
+        g = self.lut_k + 1
+        pins = [[l for l in range(self.local_n) if l % g != k] for k in range(self.lut_k)]
+        if max(len(p) for p in pins) > (1 << self.local_sel_w):
+            raise ValueError("local crossbar: pins see more signals than local_cand allows")
+        return pins
 
     @property
     def cand_sel_w(self) -> int:
