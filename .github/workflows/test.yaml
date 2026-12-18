@@ -24,6 +24,15 @@ jobs:
         shell: bash
         run: pip install -r test/requirements.txt
 
+      # Each protocol design is compiled to a bitstream and the configured fabric is run
+      # cycle-for-cycle against the design's own synthesized netlist (sw/weft/lockstep.py).
+      - name: Fabric lockstep (UART, SPI, I2C)
+        run: |
+          cd sw
+          python -m weft.lockstep ../designs/uart.v --top uart -P DIV=8 --cycles 200000
+          python -m weft.lockstep ../designs/spi.v  --top spi  -P HALF=3 --cycles 200000
+          python -m weft.lockstep ../designs/i2c.v  --top i2c  -P Q=3 --cycles 200000
+
       - name: Run tests
         run: |
           verilator --version && yosys -V

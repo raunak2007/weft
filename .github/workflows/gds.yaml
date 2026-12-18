@@ -1,7 +1,11 @@
 name: gds
 
 on:
+  # A GDS run takes 1-6 h of private-repo Actions minutes: only harden when the chip changes.
   push:
+    paths:
+      - 'src/**'
+      - 'info.yaml'
   workflow_dispatch:
 
 jobs:
