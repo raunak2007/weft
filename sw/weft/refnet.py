@@ -63,6 +63,7 @@ def write_ref(json_path: Path, top: str, arch: Arch, out: Path) -> None:
     w("  assign hirq = 1'b0;")
 
     port_used = {}
+    ntimer = 0
     for cname, c in mod["cells"].items():
         t, cn = c["type"], c["connections"]
         nm = "c_" + "".join(ch if ch.isalnum() else "_" for ch in cname)[-40:] + f"_{len(L)}"
@@ -82,12 +83,15 @@ def write_ref(json_path: Path, top: str, arch: Arch, out: Path) -> None:
             ph = _bits_int(c["parameters"].get("PHASE", 0)) & 0xFFFF
             rs = n(cn["restart"][0]) if cn.get("restart") else "1'b0"
             tk = n(cn["tick"][0]) if cn.get("tick") else ""
+            nm = f"tm{ntimer}"          # k-th timer cell, the order pnr also numbers them in
+            ntimer += 1
             w(f"  weft_timer {nm} (.clk(clk), .rst(frst), .period(16'd{per}), .phase(16'd{ph}), "
               f".restart({rs}), .tick({tk}));")
         elif t == "WEFT_SERDES":
             p = _bits_int(c["parameters"].get("PORT", 0))
             msb = _bits_int(c["parameters"].get("MSB", 0)) & 1
             port_used[p] = True
+            nm = f"sd{p}"
             g = lambda k: n(cn[k][0]) if cn.get(k) else "1'b0"
             so = n(cn["so"][0]) if cn.get("so") else ""
             w(f"  weft_serdes {nm} (.clk(clk), .rst(frst), .msb(1'b{msb}), .load({g('load')}), "

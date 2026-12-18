@@ -29,7 +29,11 @@ toolchain rejects any design that would close a combinational loop through the f
 Example designs: the UART in `designs/uart.v` (115200 baud TX and RX) uses 38 of the 96
 BLEs, the SPI controller in `designs/spi.v` (mode 0, full duplex) uses 22, and the I2C
 controller in `designs/i2c.v` (open drain on `uio[1:0]`, reads and writes, ACK/NACK, clock
-stretching) uses 47. How all of this is checked is in [verification.md](verification.md).
+stretching) uses 47. The same fabric also plays the other role: `designs/spi_target.v`
+(the chip as an SPI peripheral) uses 18 BLEs, and `designs/i2c_target.v` (answers at a set
+address, stretches SCL while the host has no data ready) uses 70. How all of this is
+checked, including a formal proof that the configured fabric matches each design, is in
+[verification.md](verification.md).
 
 ## How to test
 

@@ -26,12 +26,14 @@ jobs:
 
       # Each protocol design is compiled to a bitstream and the configured fabric is run
       # cycle-for-cycle against the design's own synthesized netlist (sw/weft/lockstep.py).
-      - name: Fabric lockstep (UART, SPI, I2C)
+      - name: Fabric lockstep (UART, SPI, I2C, SPI target, I2C target)
         run: |
           cd sw
           python -m weft.lockstep ../designs/uart.v --top uart -P DIV=8 --cycles 200000
           python -m weft.lockstep ../designs/spi.v  --top spi  -P HALF=3 --cycles 200000
           python -m weft.lockstep ../designs/i2c.v  --top i2c  -P Q=3 --cycles 200000
+          python -m weft.lockstep ../designs/spi_target.v --top spi_target --cycles 200000 --pchg 4
+          python -m weft.lockstep ../designs/i2c_target.v --top i2c_target --cycles 200000 --pchg 4
 
       - name: Run tests
         run: |
@@ -57,3 +59,33 @@ jobs:
             test/tb.fst
             test/results.xml
             test/output/*
+
+  formal:
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v7
+
+      # Yosys, yosys-smtbmc and the yices SMT solver
+      - name: Install OSS CAD Suite
+        uses: YosysHQ/setup-oss-cad-suite@v4
+
+      - name: Setup python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+
+      # Property checks of the hard blocks (k-induction, bounded checks, covers)
+      - name: Hard-block properties
+        run: python formal/run.py
+
+      # Unbounded equivalence: configured fabric vs each design's own netlist, plus a
+      # mutation self-test (flipped bitstream bits must make the proof fail)
+      - name: Fabric equivalence proofs
+        run: |
+          cd sw
+          python -m weft.formal_eq ../designs/uart.v --top uart -P DIV=521 --mutants 8
+          python -m weft.formal_eq ../designs/spi.v  --top spi  -P HALF=30
+          python -m weft.formal_eq ../designs/i2c.v  --top i2c  -P Q=150
+          python -m weft.formal_eq ../designs/spi_target.v --top spi_target
+          python -m weft.formal_eq ../designs/i2c_target.v --top i2c_target

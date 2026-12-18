@@ -326,3 +326,177 @@ async def test_i2c_eeprom(dut):
         i = ee.log.index(("A", 0xA1))
         assert ee.log[i + 1:i + 4] == [("M", 0), ("M", 1), "P"], "ACK first read, NACK last, STOP"
         task.kill()
+
+
+async def _drain(h, port, n, dut, tries=40):
+    """Read up to n bytes from host RX FIFO `port` (0 or 1), polling the status register."""
+    got = []
+    for _ in range(tries):
+        st = await h.read(0x02)
+        if not (st >> (2 + 4 * port)) & 1:
+            got.append(await h.read(0x0C + port) & 0xFF)
+            if len(got) == n:
+                break
+        else:
+            await ClockCycles(dut.clk, 100)
+    return got
+
+
+@cocotb.test()
+async def test_spi_target(dut):
+    """designs/spi_target.v: the chip is the SPI peripheral. A bit-banged controller on
+    ui[1] SCK / ui[2] MOSI / ui[3] CS_n reads uo[1] MISO. Queued host bytes come back on
+    MISO (0xFF once the queue is empty) and every MOSI byte reaches the host RX FIFO."""
+    SCK_B, MOSI_B, CSN_B, MISO_B = 1, 2, 3, 1
+    T = 8                                                   # SCK half period: clk/16
+    h = await _configure_design(dut, "designs/spi_target.v", "spi_target", {})
+
+    async def pins(sck, mosi, csn):
+        h._extra = (sck << SCK_B) | (mosi << MOSI_B) | (csn << CSN_B)
+        dut.ui_in.value = h.ui | h._extra
+
+    async def xfer(data):
+        await pins(0, 0, 0)                                 # CS falls
+        await ClockCycles(dut.clk, 2 * T)
+        got = []
+        for byte in data:
+            r = 0
+            for i in range(7, -1, -1):
+                await pins(0, (byte >> i) & 1, 0)
+                await ClockCycles(dut.clk, T)
+                r = (r << 1) | ((int(dut.uo_out.value) >> MISO_B) & 1)   # sample at the rise
+                await pins(1, (byte >> i) & 1, 0)
+                await ClockCycles(dut.clk, T)
+            got.append(r)
+        await pins(0, 0, 0)
+        await ClockCycles(dut.clk, T)
+        await pins(0, 0, 1)                                 # CS rises
+        await ClockCycles(dut.clk, 4 * T)
+        return got
+
+    await pins(0, 0, 1)
+    await h.write(0x08, 0x11, 0x22)                         # answers for the first two bytes
+    sent = [0xA5, 0x3C, 0x7E]
+    got = await xfer(sent)
+    rx = await _drain(h, 0, 3, dut)
+    dut._log.info(f"controller sent {sent} got {got}; host received {rx}")
+    assert got == [0x11, 0x22, 0xFF], "queued bytes on MISO, then idle-high"
+    assert rx == sent
+    await h.write(0x08, 0x99)                               # second transaction
+    got = await xfer([0x01, 0x80])
+    rx = await _drain(h, 0, 2, dut)
+    assert got == [0x99, 0xFF] and rx == [0x01, 0x80], f"second transaction {got} {rx}"
+
+
+class I2CController:
+    """Bit-banged I2C controller with an open-drain bus model (pull-ups; either side can
+    pull SCL or SDA low). Waits while the target stretches SCL."""
+
+    def __init__(self, dut, T):
+        self.dut, self.T = dut, T
+        self.scl_low = self.sda_low = False
+        self.stretch_cycles = 0
+
+    def bus(self):
+        oe = int(self.dut.uio_oe.value)
+        return (0 if (self.scl_low or oe & 1) else 1), (0 if (self.sda_low or oe & 2) else 1)
+
+    async def run(self):
+        while True:
+            scl, sda = self.bus()
+            self.dut.uio_in.value = scl | (sda << 1)
+            await RisingEdge(self.dut.clk)
+
+    async def _scl_high(self):
+        self.scl_low = False
+        await ClockCycles(self.dut.clk, 3)
+        while not self.bus()[0]:                            # target stretching
+            self.stretch_cycles += 1
+            await RisingEdge(self.dut.clk)
+        await ClockCycles(self.dut.clk, self.T)
+
+    async def start(self):
+        self.sda_low = False
+        await self._scl_high()
+        self.sda_low = True
+        await ClockCycles(self.dut.clk, self.T)
+        self.scl_low = True
+        await ClockCycles(self.dut.clk, self.T)
+
+    async def stop(self):
+        self.sda_low = True
+        await ClockCycles(self.dut.clk, self.T)
+        await self._scl_high()
+        self.sda_low = False
+        await ClockCycles(self.dut.clk, 2 * self.T)
+
+    async def bit(self, b):
+        self.sda_low = not b
+        await ClockCycles(self.dut.clk, self.T)
+        await self._scl_high()
+        r = self.bus()[1]
+        self.scl_low = True
+        await ClockCycles(self.dut.clk, self.T)
+        return r
+
+    async def write(self, byte):
+        for i in range(7, -1, -1):
+            await self.bit((byte >> i) & 1)
+        return await self.bit(1) == 0                       # ACK?
+
+    async def read(self, ack):
+        r = 0
+        for _ in range(8):
+            r = (r << 1) | await self.bit(1)
+        await self.bit(0 if ack else 1)
+        return r
+
+
+@cocotb.test()
+async def test_i2c_target(dut):
+    """designs/i2c_target.v at address 0x42: writes, wrong-address NACK, repeated START,
+    reads from the host queue, and clock stretching while the queue is empty."""
+    A = 0x42
+    h = await _configure_design(dut, "designs/i2c_target.v", "i2c_target", {"ADDR": A})
+    c = I2CController(dut, T=10)
+    task = cocotb.start_soon(c.run())
+    await ClockCycles(dut.clk, 20)
+
+    # write two bytes
+    await c.start()
+    assert await c.write(A << 1), "address ACK"
+    assert await c.write(0x5A) and await c.write(0xC3), "data ACKs"
+    await c.stop()
+    assert await _drain(h, 1, 1, dut) == [A << 1], "address byte on port 1"
+    assert await _drain(h, 0, 2, dut) == [0x5A, 0xC3], "data on port 0"
+
+    # nobody at A+1
+    await c.start()
+    assert not await c.write((A + 1) << 1), "wrong address must be NACKed"
+    await c.stop()
+
+    # write, repeated START, read two queued bytes (ACK the first, NACK the last)
+    await h.write(0x08, 0x11, 0x22)
+    await c.start()
+    assert await c.write(A << 1) and await c.write(0x07)
+    await c.start()                                         # repeated START
+    assert await c.write((A << 1) | 1)
+    got = [await c.read(True), await c.read(False)]
+    await c.stop()
+    assert got == [0x11, 0x22], f"read {got}"
+    assert await _drain(h, 1, 2, dut) == [A << 1, (A << 1) | 1]
+    assert await _drain(h, 0, 1, dut) == [0x07]
+
+    # read with an empty queue: the target holds SCL low until the host supplies a byte
+    await c.start()
+    assert await c.write((A << 1) | 1)
+    rd = cocotb.start_soon(c.read(False))
+    await ClockCycles(dut.clk, 3000)
+    assert int(dut.uio_oe.value) & 1, "target should be stretching SCL"
+    await h.write(0x08, 0x77)
+    v = await rd
+    await c.stop()
+    dut._log.info(f"stretched {c.stretch_cycles} clocks, then read {v:#x}")
+    assert v == 0x77 and c.stretch_cycles > 2000
+    await _drain(h, 1, 1, dut)
+    task.kill()

@@ -55,10 +55,62 @@ protocol design on every push (`.github/workflows/test.yaml`).
 | `designs/uart.v` (TX + RX) | 38 | 2 | 2 | 0 mismatches / 3M cycles |
 | `designs/spi.v` (controller, mode 0) | 22 | 1 | 1 | 0 mismatches / 3M cycles |
 | `designs/i2c.v` (controller) | 47 | 1 | 2 | 0 mismatches / 3M cycles |
+| `designs/spi_target.v` (target, mode 0) | 18 | 0 | 1 | 0 mismatches / 600K cycles |
+| `designs/i2c_target.v` (target, stretching) | 70 | 0 | 2 | 0 mismatches / 600K cycles |
 | `designs/stress.v` (W=8/12/16) | 46 / 67 / 85 | | | routability regression |
+
+Random stimulus has a blind spot: it rarely produces a long, well-formed pin sequence. It
+never clocks a full SPI byte into the target designs, and it never addresses the I2C target
+by its own address, so lockstep barely exercises those two. Layer 2b closes that gap for
+every design.
 
 What lockstep does **not** prove: that the design is a correct protocol. It shows the
 fabric is a faithful implementation of whatever the design says, bugs included.
+
+## Layer 2b: formal proof, fabric vs. the design's own netlist
+
+`python -m weft.formal_eq designs/<x>.v --top <x>` proves what lockstep samples: for
+**every** input sequence, forever after reset, the configured fabric and the reference
+netlist produce the same pad outputs, FIFO pops, pushes and pushed bytes.
+
+- **Inductive step.** The fabric side is the real generated RTL with the bitstream tied on
+  as a constant, so Yosys folds the routing muxes away and checks the LUT tables, pin
+  permutations and sink selections that bitgen wrote. pnr knows which BLE holds each
+  netlist flip-flop and which hard block holds each timer and SERDES. The tool renames the
+  reference registers to match, then Yosys `equiv_induct` proves: if every matched register
+  agrees in one cycle, then all outputs and all matched registers agree in the next, for any
+  inputs.
+- **Base case.** While `frst` is high, both sides load each register's init value and hold
+  every output at 0. Both use the same timer and SERDES RTL. For BLEs, the tool checks the
+  bitstream's init bit against the netlist's init value before the proof starts.
+- **Not vacuous.** `--mutants N` flips N random configuration bits of the used BLEs, one at
+  a time; each mutated bitstream must fail the proof. On the UART, 11 of 12 were rejected.
+  The twelfth flipped a LUT entry that the BLE's unused input pins can never select, so the
+  mutant really is equivalent, and the proof was right to accept it.
+
+| Design | Matched FFs / timers / SERDES | Equivalence |
+|---|---|---|
+| `uart.v` (DIV 8 and 521) | 11 / 2 / 2 | proved |
+| `spi.v` (HALF 3 and 30) | 8 / 1 / 1 | proved |
+| `i2c.v` (Q 3 and 150) | 13 / 1 / 2 | proved |
+| `spi_target.v` | 13 / 0 / 1 | proved |
+| `i2c_target.v` | 19 / 0 / 2 | proved |
+
+Each proof takes about 4 seconds. CI runs them in the `formal` job of `test.yaml`.
+
+### Hard-block properties
+
+`formal/run.py` checks the fixed blocks against short specs with Yosys and
+`yosys-smtbmc` (yices in CI, z3 locally). Each check also has `cover` statements, which
+must be reachable so that a property can't pass just because its trigger never happens.
+
+| Block | Property | Method |
+|---|---|---|
+| `weft_fifo` | level ≤ 4; `full` and `empty` match the level | k-induction (unbounded) |
+| `weft_fifo` | bytes come out in order, matching a shadow queue, including fill, drain and wrap | bounded, 12 cycles (3 wraps of depth 4); cover: full |
+| `weft_serdes` | load and shift semantics for MSB- and LSB-first; pop only on load with `tx_valid`; quiet in reset | k-induction (unbounded) |
+| `weft_timer` | tick exactly `phase` cycles after a restart, then every `period+1`; never in reset | bounded, 30 cycles, all period and phase values < 6 |
+| `weft_cfgmem` | an accepted write lands in only the addressed frame 2 cycles later; writes during the latch sequence are ignored; reset clears everything | bounded, 16 cycles; latches modelled by `async2sync` |
 
 ## Layer 3: full chip, protocol against an independent peer
 
@@ -80,6 +132,16 @@ behavioural model written from the protocol's rules, not from our RTL:
   must ACK the first read byte and NACK the last. Addressing an absent target must return
   a NACK. The whole sequence runs a second time with the target **stretching SCL** after
   every ACK.
+- **SPI target** (`spi_target.v`, the chip as the peripheral): a bit-banged controller
+  clocks 3 bytes while the host has queued 2 replies. The controller must read the two
+  replies and then `0xFF` (idle high), and the host must receive all 3 MOSI bytes. A second
+  transaction checks the queue refills cleanly.
+- **I2C target** (`i2c_target.v` at 0x42): a bit-banged open-drain controller that honours
+  stretching. It writes 2 bytes; addresses 0x43 (must be NACKed); does a write, then a
+  repeated START into a 2-byte read (ACK, then NACK); then reads with an empty host queue.
+  The target must hold SCL low until the host supplies a byte. In the passing run it held
+  SCL low for 3,393 clocks, then returned `0x77`. The host sees each transaction's address
+  byte on port 1 and the data on port 0.
 
 ## Layer 4: physical implementation
 
@@ -108,6 +170,7 @@ hold by the clock insertion delay.
 | Signoff STA | 66 of 76 slow-corner setup violations started at the single `run` flip-flop that releases fabric reset | `run` held in 13 identical flip-flops, one per cluster plus one for the hard blocks |
 | Signoff STA | hold failed on all 96 cuts at every corner, an SDC artifact | cut hold arrival referenced to a flip-flop clock pin |
 | Layer 3 SPI target | MOSI changed on the same clock as rising SCK, so the target sampled every byte one bit late (`0x9F` read as `0x3F`) | sample MISO into a flop on the rise, shift on the fall |
+| Layer 1 (pnr refused) | I2C target: one flip-flop fed the `si` input of both SERDES blocks, and their routing candidate sets don't overlap | port 1 takes SDA from the previous-cycle flop, which holds the same value at every SCL rise |
 | Layer 3 I2C, stretching | STOP released SDA while a target was still holding SCL low, so no STOP appeared on the bus | STOP waits for SCL high, like every data bit |
 
 Both protocol bugs passed lockstep. The fabric faithfully ran a design that was wrong.
@@ -122,8 +185,12 @@ Commit f8f5d43 passed GDS, Tiny Tapeout precheck and all 4 gate-level tests.
 
 ## Not done yet
 
-- Formal checks (SymbiYosys) on the host port and configuration memory.
-- Target-role designs (SPI target, I2C target).
+- Formal properties of the host SPI port (`weft_host`) itself. It is covered by the
+  full-chip and gate-level tests, but not by proofs.
+- The FIFO order, timer and config-memory checks are bounded, not unbounded. The ports
+  don't expose enough internal state for plain k-induction.
+- The equivalence proof runs at RTL. The gate-level netlist is covered by Layer 5 tests,
+  not by a proof.
 
 ## Use of AI tools
 
