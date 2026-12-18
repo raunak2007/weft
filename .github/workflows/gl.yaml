@@ -1,0 +1,83 @@
+name: gl_test
+# Gate-level simulation of the hardened netlist with the full cocotb suite. The tests compile
+# protocol designs to bitstreams with Yosys, so this needs the OSS CAD Suite as well as the PDK
+# cell models (the stock Tiny Tapeout gl_test action provides only Icarus).
+on:
+  workflow_call:
+  workflow_dispatch:
+    inputs:
+      gds_run_id:
+        description: 'Run id of a successful gds workflow run to take the netlist from'
+        required: true
+jobs:
+  gl_test:
+    runs-on: ubuntu-26.04
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: checkout repo
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Download GDS artifact (this run)
+        if: ${{ github.event_name != 'workflow_dispatch' }}
+        uses: actions/download-artifact@v8
+        with:
+          name: tt_submission
+          path: tt_submission
+
+      - name: Download GDS artifact (chosen run)
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        uses: actions/download-artifact@v8
+        with:
+          name: tt_submission
+          path: tt_submission
+          run-id: ${{ inputs.gds_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up PDK variables
+        working-directory: tt_submission
+        run: |
+          cat << __EOF >> $GITHUB_ENV
+          PDK=$(jq -r '.PDK' pdk.json)
+          PDK_ROOT=/home/runner/pdk
+          PDK_SOURCE=$(jq -r '.PDK_SOURCE' pdk.json)
+          PDK_VERSION=$(jq -r '.PDK_VERSION' pdk.json)
+          __EOF
+
+      - name: Install PDK
+        uses: TinyTapeout/ciel-action@v1
+        with:
+          pdk_name: ${{ env.PDK }}
+          pdk_version: ${{ env.PDK_VERSION }}
+          pdk_root: ${{ env.PDK_ROOT }}
+
+      - name: Install Yosys and Icarus (OSS CAD Suite)
+        uses: YosysHQ/setup-oss-cad-suite@v4
+
+      - name: Setup python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+
+      - name: Install Python packages
+        run: pip install -r test/requirements.txt
+
+      - name: Run tests on the gate-level netlist
+        run: |
+          cp tt_submission/*.v test/gate_level_netlist.v
+          cd test
+          make clean
+          GATES=yes SIM=icarus make
+          python -m cocotb_tools.check_results results.xml
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: gatelevel_test_results
+          path: |
+            test/results.xml
+            test/output/*
