@@ -181,7 +181,9 @@ That is the reason for Layers 2 and 3 being separate.
 The full cocotb suite also runs on the gate-level netlist that comes out of the GDS flow,
 with the IHP cell models (`.github/workflows/gl.yaml`, `GATES=yes`). The chip that signs off
 is configured over its own SPI host port and then passes the UART, SPI and I2C tests.
-Commit f8f5d43 passed GDS, Tiny Tapeout precheck and all 4 gate-level tests.
+Commit f8f5d43 passed GDS, Tiny Tapeout precheck and all 4 gate-level tests. The same
+signed-off netlist later also passed the SPI-target and I2C-target tests, 6 of 6 (run
+50371516230). The fabric hardware is unchanged; these are new bitstreams on the same chip.
 
 ## Not done yet
 
