@@ -113,9 +113,15 @@ hold by the clock insertion delay.
 Both protocol bugs passed lockstep. The fabric faithfully ran a design that was wrong.
 That is the reason for Layers 2 and 3 being separate.
 
+## Layer 5: the same tests on the hardened netlist
+
+The full cocotb suite also runs on the gate-level netlist that comes out of the GDS flow,
+with the IHP cell models (`.github/workflows/gl.yaml`, `GATES=yes`). The chip that signs off
+is configured over its own SPI host port and then passes the UART, SPI and I2C tests.
+Commit f8f5d43 passed GDS, Tiny Tapeout precheck and all 4 gate-level tests.
+
 ## Not done yet
 
-- Gate-level simulation of the full chip on the GDS netlist (`make GATES=yes`).
 - Formal checks (SymbiYosys) on the host port and configuration memory.
 - Target-role designs (SPI target, I2C target).
 
