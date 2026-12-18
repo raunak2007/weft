@@ -52,8 +52,16 @@ jobs:
           pdk_version: ${{ env.PDK_VERSION }}
           pdk_root: ${{ env.PDK_ROOT }}
 
-      - name: Install Yosys and Icarus (OSS CAD Suite)
+      # Yosys from the OSS CAD Suite compiles the test bitstreams. Icarus comes from the Tiny
+      # Tapeout package instead: the suite's vvp wrapper runs its own Python, which cocotb rejects.
+      - name: Install Yosys (OSS CAD Suite)
         uses: YosysHQ/setup-oss-cad-suite@v4
+
+      - name: Install Icarus Verilog
+        run: |
+          wget -q https://github.com/TinyTapeout/iverilog/releases/download/v13.0/iverilog_13.0-1_amd64.deb
+          sudo apt-get update -y
+          sudo apt-get install -y ./iverilog_13.0-1_amd64.deb
 
       - name: Setup python
         uses: actions/setup-python@v7
@@ -68,7 +76,7 @@ jobs:
           cp tt_submission/*.v test/gate_level_netlist.v
           cd test
           make clean
-          GATES=yes SIM=icarus make
+          GATES=yes SIM=icarus ICARUS_BIN_DIR=/usr/bin make
           python -m cocotb_tools.check_results results.xml
 
       - name: Upload test results
