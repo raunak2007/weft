@@ -1,42 +1,83 @@
-![](../../workflows/gds/badge.svg) ![](../../workflows/docs/badge.svg) ![](../../workflows/test/badge.svg) ![](../../workflows/fpga/badge.svg)
+![](../../workflows/gds/badge.svg) ![](../../workflows/docs/badge.svg) ![](../../workflows/test/badge.svg)
 
-# Tiny Tapeout Verilog Project Template
+# Weft
 
-- [Read the documentation for project](docs/info.md)
+Weft is a small FPGA on a [Tiny Tapeout](https://tinytapeout.com) 8x4 tile. I built it for the Jane Street protocol emulator competition. The chip has no UART, SPI, I2C or JTAG logic. Each protocol is an ordinary Verilog design that Weft's own toolchain compiles to a bitstream. A host loads that bitstream over SPI after power-up.
 
-## What is Tiny Tapeout?
+To add a protocol you write Verilog. The silicon does not change. I wrote the JTAG design after the layout had already passed signoff and it needed no edit to the chip.
 
-Tiny Tapeout is an educational project that aims to make it easier and cheaper than ever to get your digital and analog designs manufactured on a real chip.
+```mermaid
+flowchart LR
+  V["Your protocol<br/>in Verilog"] --> T["Weft toolchain<br/>Yosys, place, route"] --> B["138-frame<br/>bitstream"]
+  B --> H["SPI host port"]
+  subgraph chip [Weft chip]
+    H --> C["Config memory"] --> F["96 logic cells<br/>4-input LUT + flip-flop"]
+    H <--> Q["Byte FIFOs"] <--> S["2 shift registers"] <--> F
+    M["4 timers"] <--> F
+  end
+  F <--> P["5 inputs, 7 outputs<br/>8 two-way pins"]
+```
 
-To learn more and get started, visit https://tinytapeout.com.
+## Protocols
 
-## Set up your Verilog project
+| Design | Role | Logic cells (of 96) |
+|---|---|---|
+| [`jtag.v`](designs/jtag.v) | Controller for any TAP chain | 16 |
+| [`spi_target.v`](designs/spi_target.v) | Target, mode 0 | 18 |
+| [`spi.v`](designs/spi.v) | Controller, mode 0, full duplex | 22 |
+| [`uart.v`](designs/uart.v) | Transmit and receive, 8N1 | 38 |
+| [`i2c.v`](designs/i2c.v) | Controller with clock stretching | 47 |
+| [`i2c_target.v`](designs/i2c_target.v) | Target with clock stretching | 70 |
 
-1. Add your Verilog files to the `src` folder.
-2. Edit the [info.yaml](info.yaml) and update information about your project, paying special attention to the `source_files` and `top_module` properties. If you are upgrading an existing Tiny Tapeout project, check out our [online info.yaml migration tool](https://tinytapeout.github.io/tt-yaml-upgrade-tool/).
-3. Edit [docs/info.md](docs/info.md) and add a description of your project.
-4. Adapt the testbench to your design. See [test/README.md](test/README.md) for more information.
+## How I know it works
 
-The GitHub action will automatically build the ASIC files using [LibreLane](https://www.zerotoasiccourse.com/terminology/librelane/).
+A bug in a chip like this can hide in the fabric, the toolchain or the protocol design. I check them separately.
 
-## Enable GitHub actions to build the results page
+- A formal proof shows that the configured fabric matches the synthesised netlist of each design for every input sequence. I flip bitstream bits to confirm that the proof can fail.
+- Lockstep simulation runs the fabric beside that netlist with random inputs and compares every pad on every cycle.
+- Full-chip tests load each bitstream through the host port. UART loops back to itself. Every other protocol talks to a model that I wrote from the protocol's rules.
+- The UART, SPI and I2C tests also pass on the netlist that comes out of the layout flow. JTAG is newer and has not run there yet.
 
-- [Enabling GitHub Pages](https://tinytapeout.com/faq/#my-github-action-is-failing-on-the-pages-part)
+[`docs/verification.md`](docs/verification.md) covers each layer with the bugs it found and the gaps that remain.
 
-## Resources
+## Layout
 
-- [FAQ](https://tinytapeout.com/faq/)
-- [Digital design lessons](https://tinytapeout.com/digital_design/)
-- [Learn how semiconductors work](https://tinytapeout.com/siliwiz/)
-- [Join the community](https://tinytapeout.com/discord)
-- [Build your design locally](https://www.tinytapeout.com/guides/local-hardening/)
+The design passes the Tiny Tapeout layout flow and precheck for IHP's 130 nm CMOS5L process. It signs off at 50 MHz for a design with one LUT between flip-flops. Designs with deeper logic need a slower clock.
 
-## What next?
+![Layout of the Weft chip](docs/images/layout.jpg)
 
-- [Submit your design to the next shuttle](https://app.tinytapeout.com/).
-- Edit [this README](README.md) and explain your design, how it works, and how to test it.
-- Share your project on your social network of choice:
-  - LinkedIn [#tinytapeout](https://www.linkedin.com/search/results/content/?keywords=%23tinytapeout) [@TinyTapeout](https://www.linkedin.com/company/100708654/)
-  - Mastodon [#tinytapeout](https://chaos.social/tags/tinytapeout) [@matthewvenn](https://chaos.social/@matthewvenn)
-  - X (formerly Twitter) [#tinytapeout](https://twitter.com/hashtag/tinytapeout) [@tinytapeout](https://twitter.com/tinytapeout)
-  - Bluesky [@tinytapeout.com](https://bsky.app/profile/tinytapeout.com)
+## Try it
+
+You need Python 3.11 or newer with Verilator and Yosys on your path.
+
+```bash
+pip install -r test/requirements.txt
+
+# compile a protocol to a bitstream
+python -m sw.weft.pnr designs/jtag.v --top jtag
+
+# prove that the configured fabric matches the design
+cd sw && python -m weft.formal_eq ../designs/jtag.v --top jtag
+
+# load every protocol into the full chip and run it
+cd ../test && make
+```
+
+[`docs/info.md`](docs/info.md) has the host register map and the steps to load a bitstream on real hardware.
+
+## Where things are
+
+| Path | Contents |
+|---|---|
+| `src/` | The chip. A script generates `weft_fabric.v` from `sw/weft/arch.py`. |
+| `sw/weft/` | Toolchain, lockstep and equivalence proofs |
+| `designs/` | Protocol designs |
+| `formal/` | Properties of the timers, shift registers, FIFOs and config memory |
+| `test/` | Full-chip tests |
+| `attic/` | An earlier processor-style draft that this design replaced |
+
+I used Claude Code to write much of this project. The verification document says how I checked its work.
+
+## License
+
+Apache 2.0

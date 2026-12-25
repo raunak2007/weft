@@ -57,6 +57,7 @@ protocol design on every push (`.github/workflows/test.yaml`).
 | `designs/i2c.v` (controller) | 47 | 1 | 2 | 0 mismatches / 3M cycles |
 | `designs/spi_target.v` (target, mode 0) | 18 | 0 | 1 | 0 mismatches / 600K cycles |
 | `designs/i2c_target.v` (target, stretching) | 70 | 0 | 2 | 0 mismatches / 600K cycles |
+| `designs/jtag.v` (controller) | 16 | 1 | 2 | 0 mismatches / 600K cycles |
 | `designs/stress.v` (W=8/12/16) | 46 / 67 / 85 | | | routability regression |
 
 Random stimulus has a blind spot: it rarely produces a long, well-formed pin sequence. It
@@ -95,6 +96,7 @@ netlist produce the same pad outputs, FIFO pops, pushes and pushed bytes.
 | `i2c.v` (Q 3 and 150) | 13 / 1 / 2 | proved |
 | `spi_target.v` | 13 / 0 / 1 | proved |
 | `i2c_target.v` | 19 / 0 / 2 | proved |
+| `jtag.v` (HALF 30) | 9 / 1 / 2 | proved |
 
 Each proof takes about 4 seconds. CI runs them in the `formal` job of `test.yaml`.
 
@@ -142,6 +144,11 @@ behavioural model written from the protocol's rules, not from our RTL:
   The target must hold SCL low until the host supplies a byte. In the passing run it held
   SCL low for 3,393 clocks, then returned `0x77`. The host sees each transaction's address
   byte on port 1 and the data on port 0.
+- **JTAG** (`jtag.v`): a chain of two TAP models written from the IEEE 1149.1 state diagram.
+  The test resets both, reads both IDCODEs in one 64-bit scan, loads BYPASS into both and
+  checks that data comes back two clocks late. It then stops an IDCODE scan in Pause-DR
+  after 5 bits and resumes it. I broke the design three ways to check the test (late TDO
+  sampling, TMS bit order, 7 clocks per byte) and it failed each time.
 
 ## Layer 4: physical implementation
 
@@ -171,6 +178,7 @@ hold by the clock insertion delay.
 | Signoff STA | hold failed on all 96 cuts at every corner, an SDC artifact | cut hold arrival referenced to a flip-flop clock pin |
 | Layer 3 SPI target | MOSI changed on the same clock as rising SCK, so the target sampled every byte one bit late (`0x9F` read as `0x3F`) | sample MISO into a flop on the rise, shift on the fall |
 | Layer 1 (pnr refused) | I2C target: one flip-flop fed the `si` input of both SERDES blocks, and their routing candidate sets don't overlap | port 1 takes SDA from the previous-cycle flop, which holds the same value at every SCL rise |
+| Layer 1 (pnr refused) | JTAG: one signal drove `load` and `shift` on both SERDES blocks, with the same routing limit | the TMS SERDES loads and shifts one clock after TDI |
 | Layer 3 I2C, stretching | STOP released SDA while a target was still holding SCL low, so no STOP appeared on the bus | STOP waits for SCL high, like every data bit |
 
 Both protocol bugs passed lockstep. The fabric faithfully ran a design that was wrong.
@@ -184,6 +192,7 @@ is configured over its own SPI host port and then passes the UART, SPI and I2C t
 Commit f8f5d43 passed GDS, Tiny Tapeout precheck and all 4 gate-level tests. The same
 signed-off netlist later also passed the SPI-target and I2C-target tests, 6 of 6 (run
 50371516230). The fabric hardware is unchanged; these are new bitstreams on the same chip.
+The JTAG design is newer than those runs.
 
 ## Not done yet
 

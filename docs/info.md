@@ -31,7 +31,8 @@ BLEs, the SPI controller in `designs/spi.v` (mode 0, full duplex) uses 22, and t
 controller in `designs/i2c.v` (open drain on `uio[1:0]`, reads and writes, ACK/NACK, clock
 stretching) uses 47. The same fabric also plays the other role: `designs/spi_target.v`
 (the chip as an SPI peripheral) uses 18 BLEs, and `designs/i2c_target.v` (answers at a set
-address, stretches SCL while the host has no data ready) uses 70. How all of this is
+address, stretches SCL while the host has no data ready) uses 70. The JTAG controller in
+`designs/jtag.v` uses 16; the host sends TMS and TDI bytes in pairs and reads TDO back. How all of this is
 checked, including a formal proof that the configured fabric matches each design, is in
 [verification.md](verification.md).
 

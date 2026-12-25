@@ -500,3 +500,124 @@ async def test_i2c_target(dut):
     assert v == 0x77 and c.stretch_cycles > 2000
     await _drain(h, 1, 1, dut)
     task.kill()
+
+
+class Tap:
+    """One JTAG device written from the IEEE 1149.1 state diagram: 4-bit IR, a 32-bit IDCODE
+    selected after reset, and BYPASS. Samples TMS and TDI on rising TCK, moves TDO on falling TCK."""
+
+    NEXT = {                                                # state: (TMS=0, TMS=1)
+        "reset": ("idle", "reset"), "idle": ("idle", "sel_dr"),
+        "sel_dr": ("cap_dr", "sel_ir"), "cap_dr": ("sh_dr", "ex1_dr"), "sh_dr": ("sh_dr", "ex1_dr"),
+        "ex1_dr": ("pause_dr", "upd_dr"), "pause_dr": ("pause_dr", "ex2_dr"),
+        "ex2_dr": ("sh_dr", "upd_dr"), "upd_dr": ("idle", "sel_dr"),
+        "sel_ir": ("cap_ir", "reset"), "cap_ir": ("sh_ir", "ex1_ir"), "sh_ir": ("sh_ir", "ex1_ir"),
+        "ex1_ir": ("pause_ir", "upd_ir"), "pause_ir": ("pause_ir", "ex2_ir"),
+        "ex2_ir": ("sh_ir", "upd_ir"), "upd_ir": ("idle", "sel_dr"),
+    }
+    IDCODE = 0b0001
+
+    def __init__(self, idcode):
+        self.idcode = idcode
+        self.state, self.ir = "pause_dr", 0b0101           # power up somewhere arbitrary
+        self.reg, self.width, self.tdo = 0, 1, 1
+
+    def rise(self, tms, tdi):
+        if self.state in ("sh_dr", "sh_ir"):
+            self.reg = (self.reg >> 1) | (tdi << (self.width - 1))
+        elif self.state == "cap_ir":
+            self.reg, self.width = 0b0001, 4                # the standard fixes the low bits to 01
+        elif self.state == "cap_dr":
+            self.reg, self.width = (self.idcode, 32) if self.ir == self.IDCODE else (0, 1)
+        self.state = self.NEXT[self.state][tms]
+
+    def fall(self):
+        if self.state == "reset":
+            self.ir = self.IDCODE
+        elif self.state == "upd_ir":
+            self.ir = self.reg
+        self.tdo = self.reg & 1 if self.state in ("sh_dr", "sh_ir") else 1
+
+
+@cocotb.test()
+async def test_jtag(dut):
+    """designs/jtag.v drives a chain of two TAP models: read both IDCODEs, load BYPASS into
+    both and shift data through, then resume a scan that stopped in Pause-DR."""
+    h = await _configure_design(dut, "designs/jtag.v", "jtag", {"HALF": 12})
+    near, far = Tap(0x1B2C3D4F), Tap(0x4BA00477)            # TDI -> near -> far -> TDO
+    edges = []
+
+    async def chain():
+        last, now = 0, 0
+        while True:
+            await RisingEdge(dut.clk)
+            now += 1
+            uo = int(dut.uo_out.value)
+            tck, tdi, tms = (uo >> 1) & 1, (uo >> 2) & 1, (uo >> 3) & 1
+            if tck and not last:
+                edges.append(now)
+                mid = near.tdo                              # both devices sample the old values
+                near.rise(tms, tdi)
+                far.rise(tms, mid)
+            elif last and not tck:
+                near.fall()
+                far.fall()
+            last = tck
+            h._extra = far.tdo << 1
+            dut.ui_in.value = h.ui | h._extra
+
+    h._extra = 1 << 1
+    task = cocotb.start_soon(chain())
+
+    async def clock(tms, tdi):
+        """Send equal-length bit lists, padded with TMS=0 to whole bytes; return the TDO bits."""
+        tms, tdi = list(tms), list(tdi)
+        assert len(tms) == len(tdi)
+        pad = -len(tms) % 8
+        tms, tdi, out = tms + [0] * pad, tdi + [0] * pad, []
+        for i in range(0, len(tms), 8):
+            await h.write(0x09, sum(b << k for k, b in enumerate(tms[i:i + 8])))
+            await h.write(0x08, sum(b << k for k, b in enumerate(tdi[i:i + 8])))
+            got = await _drain(h, 0, 1, dut)
+            assert len(got) == 1, "one TDO byte per pair"
+            out += [(got[0] >> k) & 1 for k in range(8)]
+        return out
+
+    def bits(v, n):
+        return [(v >> k) & 1 for k in range(n)]
+
+    def value(b):
+        return sum(x << k for k, x in enumerate(b))
+
+    async def scan(ir, data):
+        """Run-Test/Idle -> Shift -> Run-Test/Idle, returning the bits shifted out."""
+        pre = [1, 1, 0, 0] if ir else [1, 0, 0]
+        tms = pre + [0] * (len(data) - 1) + [1, 1, 0]
+        out = await clock(tms, [0] * len(pre) + data + [0, 0])
+        assert near.state == far.state == "idle"
+        return out[len(pre):len(pre) + len(data)]
+
+    await clock([1] * 5 + [0], [0] * 6)                     # five TMS=1 clocks reset any TAP
+    assert near.state == far.state == "idle"
+    ids = value(await scan(False, bits(0, 64)))
+    assert (ids & 0xFFFFFFFF, ids >> 32) == (far.idcode, near.idcode), f"IDCODEs {ids:#x}"
+
+    ir_out = value(await scan(True, bits(0xFF, 8)))         # all ones selects BYPASS
+    assert ir_out == 0x11, "each device captures 0001 in its IR"
+    assert near.ir == far.ir == 0xF
+    data = 0x5A3C9
+    out = value(await scan(False, bits(data, 22)))
+    assert out == data << 2, "two BYPASS bits delay the data by two clocks"
+
+    # stop a scan in Pause-DR after 5 bits, wait there, then resume it
+    await clock([1] * 5 + [0], [0] * 6)
+    out = await clock([1, 0, 0] + [0] * 4 + [1, 0], [0] * 9)          # ... Exit1, Pause (7 pad)
+    first = out[3:8]
+    assert near.state == far.state == "pause_dr"
+    out = await clock([1, 0] + [0] * 58 + [1, 1, 0], [0] * 63)        # Exit2, Shift 59 bits
+    assert value(first + out[2:61]) == ids, "a paused scan resumes where it stopped"
+
+    gaps = [b - a for a, b in zip(edges, edges[1:])]
+    dut._log.info(f"IDCODEs {far.idcode:#x} {near.idcode:#x}, {len(edges)} TCKs, period {min(gaps)} clk")
+    assert min(gaps) == 24, "TCK never runs faster than clk / (2 * HALF)"
+    task.kill()
