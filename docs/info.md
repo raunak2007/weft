@@ -32,8 +32,10 @@ controller in `designs/i2c.v` (open drain on `uio[1:0]`, reads and writes, ACK/N
 stretching) uses 47. The same fabric also plays the other role: `designs/spi_target.v`
 (the chip as an SPI peripheral) uses 18 BLEs, and `designs/i2c_target.v` (answers at a set
 address, stretches SCL while the host has no data ready) uses 70. The JTAG controller in
-`designs/jtag.v` uses 16; the host sends TMS and TDI bytes in pairs and reads TDO back. How all of this is
-checked, including a formal proof that the configured fabric matches each design, is in
+`designs/jtag.v` uses 16; the host sends TMS and TDI bytes in pairs and reads TDO back. The
+SWD controller in `designs/swd.v` also uses 16; the host sends a drive mask with each data
+byte, which turns the two-way SWDIO pin around. How all of this is checked, including a
+formal proof that the configured fabric matches each design, is in
 [verification.md](verification.md).
 
 ## How to test

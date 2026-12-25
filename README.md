@@ -2,9 +2,9 @@
 
 # Weft
 
-Weft is a small FPGA on a [Tiny Tapeout](https://tinytapeout.com) 8x4 tile. I built it for the Jane Street protocol emulator competition. The chip has no UART, SPI, I2C or JTAG logic. Each protocol is an ordinary Verilog design that Weft's own toolchain compiles to a bitstream. A host loads that bitstream over SPI after power-up.
+Weft is a small FPGA on a [Tiny Tapeout](https://tinytapeout.com) 8x4 tile. I built it for the Jane Street protocol emulator competition. The chip has no UART, SPI, I2C, JTAG or SWD logic. Each protocol is an ordinary Verilog design that Weft's own toolchain compiles to a bitstream. A host loads that bitstream over SPI after power-up.
 
-To add a protocol you write Verilog. The silicon does not change. I wrote the JTAG design after the layout had already passed signoff and it needed no edit to the chip.
+To add a protocol you write Verilog. The silicon does not change. I wrote the JTAG and SWD designs after the layout had already passed signoff and neither needed an edit to the chip.
 
 ```mermaid
 flowchart LR
@@ -23,6 +23,7 @@ flowchart LR
 | Design | Role | Logic cells (of 96) |
 |---|---|---|
 | [`jtag.v`](designs/jtag.v) | Controller for any TAP chain | 16 |
+| [`swd.v`](designs/swd.v) | Controller for Arm debug ports | 16 |
 | [`spi_target.v`](designs/spi_target.v) | Target, mode 0 | 18 |
 | [`spi.v`](designs/spi.v) | Controller, mode 0, full duplex | 22 |
 | [`uart.v`](designs/uart.v) | Transmit and receive, 8N1 | 38 |
@@ -36,7 +37,7 @@ A bug in a chip like this can hide in the fabric, the toolchain or the protocol 
 - A formal proof shows that the configured fabric matches the synthesised netlist of each design for every input sequence. I flip bitstream bits to confirm that the proof can fail.
 - Lockstep simulation runs the fabric beside that netlist with random inputs and compares every pad on every cycle.
 - Full-chip tests load each bitstream through the host port. UART loops back to itself. Every other protocol talks to a model that I wrote from the protocol's rules.
-- The UART, SPI and I2C tests also pass on the netlist that comes out of the layout flow. JTAG is newer and has not run there yet.
+- The UART, SPI, I2C and JTAG tests also pass on the netlist that comes out of the layout flow. SWD is newer and has not run there yet.
 
 [`docs/verification.md`](docs/verification.md) covers each layer with the bugs it found and the gaps that remain.
 

@@ -58,6 +58,7 @@ protocol design on every push (`.github/workflows/test.yaml`).
 | `designs/spi_target.v` (target, mode 0) | 18 | 0 | 1 | 0 mismatches / 600K cycles |
 | `designs/i2c_target.v` (target, stretching) | 70 | 0 | 2 | 0 mismatches / 600K cycles |
 | `designs/jtag.v` (controller) | 16 | 1 | 2 | 0 mismatches / 600K cycles |
+| `designs/swd.v` (controller) | 16 | 1 | 2 | 0 mismatches / 600K cycles |
 | `designs/stress.v` (W=8/12/16) | 46 / 67 / 85 | | | routability regression |
 
 Random stimulus has a blind spot: it rarely produces a long, well-formed pin sequence. It
@@ -97,6 +98,7 @@ netlist produce the same pad outputs, FIFO pops, pushes and pushed bytes.
 | `spi_target.v` | 13 / 0 / 1 | proved |
 | `i2c_target.v` | 19 / 0 / 2 | proved |
 | `jtag.v` (HALF 30) | 9 / 1 / 2 | proved |
+| `swd.v` (HALF 30) | 9 / 1 / 2 | proved |
 
 Each proof takes about 4 seconds. CI runs them in the `formal` job of `test.yaml`.
 
@@ -149,6 +151,13 @@ behavioural model written from the protocol's rules, not from our RTL:
   checks that data comes back two clocks late. It then stops an IDCODE scan in Pause-DR
   after 5 bits and resumes it. I broke the design three ways to check the test (late TDO
   sampling, TMS bit order, 7 clocks per byte) and it failed each time.
+- **SWD** (`swd.v`): a debug port model written from the Arm ADIv5 rules with a memory access
+  port behind it. The test switches the target from JTAG, resets the line, reads DPIDR, and
+  writes three words to memory and reads them back. The target then answers WAIT twice,
+  faults after a data parity error until the host clears it, and ignores a malformed request
+  until the next line reset. The bench fails if both sides ever drive SWDIO in the same
+  clock. I broke the design five ways (late sampling, mask bit order, 7 clocks per byte,
+  releasing SWDIO one clock late, never releasing it) and the test failed each time.
 
 ## Layer 4: physical implementation
 
@@ -192,7 +201,8 @@ is configured over its own SPI host port and then passes the UART, SPI and I2C t
 Commit f8f5d43 passed GDS, Tiny Tapeout precheck and all 4 gate-level tests. The same
 signed-off netlist later also passed the SPI-target and I2C-target tests, 6 of 6 (run
 50371516230). The fabric hardware is unchanged; these are new bitstreams on the same chip.
-The JTAG design is newer than those runs.
+A new layout run on commit dbc893b passed GDS and precheck, and its netlist passes all 7 tests
+with JTAG included (run 51721471217). The SWD design is newer than those runs.
 
 ## Not done yet
 

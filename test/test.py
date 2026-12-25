@@ -621,3 +621,257 @@ async def test_jtag(dut):
     dut._log.info(f"IDCODEs {far.idcode:#x} {near.idcode:#x}, {len(edges)} TCKs, period {min(gaps)} clk")
     assert min(gaps) == 24, "TCK never runs faster than clk / (2 * HALF)"
     task.kill()
+
+
+def _parity(v):
+    return bin(v).count("1") & 1
+
+
+class SwdTarget:
+    """One SWD debug port written from the Arm ADIv5 rules, with a memory access port behind it.
+
+    It starts in JTAG mode and needs the 0xE79E switch sequence and then a line reset. After a
+    line reset it answers nothing until DPIDR is read. A malformed request locks it until the next
+    line reset. AP reads are posted: each returns the result of the one before. A write with bad
+    parity sets WDATAERR, which faults AP accesses until ABORT clears it."""
+
+    OK, WAIT, FAULT = 0b001, 0b010, 0b100
+    WDATAERR = 1 << 7
+
+    def __init__(self, dpidr):
+        self.dpidr = dpidr
+        self.swd = False
+        self.drive = None                                   # None = released
+        self.ones, self.history, self.after_ones = 0, 0, None
+        self.proto = None
+        self.mem, self.tar, self.csw, self.select = {}, 0, 0, 0
+        self.power, self.sticky, self.posted = 0, 0, 0
+        self.busy = 0                                       # answer WAIT to this many AP requests
+        self.log = []
+
+    def rise(self, line):
+        """One rising SWCLK edge that samples `line`. Updates self.drive for the next clock."""
+        if line:
+            self.ones += 1
+            if self.ones == 50 and self.swd:                # line reset
+                self.log.append("reset")
+                self.proto = None
+        else:
+            if self.ones >= 50:
+                self.after_ones = 0
+                if self.swd:
+                    self.proto = self._protocol()
+                    next(self.proto)
+            self.ones = 0
+        if not self.swd:
+            # 16 bits right after 50+ ones, LSB first. The first of them is the 0 that ended the run.
+            if self.after_ones is not None:
+                self.history |= line << self.after_ones
+                self.after_ones += 1
+                if self.after_ones == 16:
+                    self.swd = self.history == 0xE79E
+                    self.after_ones, self.history = None, 0
+            return
+        self.drive = self.proto.send(line) if self.proto else None
+
+    def _locked(self):
+        self.log.append("locked")
+        while True:
+            yield None
+
+    def _protocol(self):
+        """Each yield sets SWDIO after one rising edge and returns the level at the next one."""
+        fresh = True
+        idle = 0
+        while True:
+            if not (yield None):
+                idle += 1
+                continue
+            req = 1
+            for k in range(1, 8):
+                req |= (yield None) << k
+            ap, read, addr = (req >> 1) & 1, (req >> 2) & 1, ((req >> 3) & 3) << 2
+            good = _parity((req >> 1) & 0xF) == (req >> 5) & 1 and req >> 6 == 0b10
+            if not good or (fresh and (idle < 2 or (ap, read, addr) != (0, 1, 0))):
+                yield from self._locked()
+            fresh = False
+            always = not ap and (addr == 0 or (read and addr == 4))
+            if ap and self.busy:
+                self.busy -= 1
+                ack = self.WAIT
+            elif self.sticky and not always:
+                ack = self.FAULT
+            else:
+                ack = self.OK
+            self.log.append((ack, "AP" if ap else "DP", "R" if read else "W", addr))
+            yield None                                      # turnaround
+            for k in range(3):
+                yield (ack >> k) & 1
+            if ack != self.OK:
+                yield None                                  # turnaround
+            elif read:
+                v = self._read(ap, addr)
+                for k in range(32):
+                    yield (v >> k) & 1
+                yield _parity(v)
+                yield None                                  # turnaround
+            else:
+                yield None                                  # turnaround
+                v = 0
+                for k in range(32):
+                    v |= (yield None) << k
+                if (yield None) != _parity(v):
+                    self.sticky = self.WDATAERR
+                else:
+                    self._write(ap, addr, v)
+            idle = 0
+
+    def _read(self, ap, addr):
+        if not ap:
+            return {0x0: self.dpidr, 0x4: self.power | (self.power << 1) | self.sticky,
+                    0x8: 0, 0xC: self.posted}[addr]
+        last = self.posted
+        self.posted = {0x0: self.csw, 0x4: self.tar, 0x8: 0, 0xC: self.mem.get(self.tar, 0)}[addr]
+        if addr == 0xC:
+            self.tar += 4
+        return last
+
+    def _write(self, ap, addr, v):
+        if ap and addr == 0xC:
+            self.mem[self.tar] = v
+            self.tar += 4
+        elif ap and addr == 0x4:
+            self.tar = v
+        elif ap and addr == 0x0:
+            self.csw = v
+        elif not ap and addr == 0x0 and v & (1 << 3):       # ABORT.WDERRCLR
+            self.sticky = 0
+        elif not ap and addr == 0x4:
+            self.power = v & 0x50000000                     # power-up requests, acked one bit up
+        elif not ap and addr == 0x8:
+            self.select = v
+
+
+@cocotb.test()
+async def test_swd(dut):
+    """designs/swd.v against an SWD debug port model: switch from JTAG, read DPIDR, write and
+    read memory through the access port, then WAIT, a parity fault and a malformed request."""
+    HALF_CLK = 12
+    h = await _configure_design(dut, "designs/swd.v", "swd", {"HALF": HALF_CLK})
+    t = SwdTarget(0x2BA01477)
+    edges, setup, clashes = [], [], []
+
+    async def bus():
+        last_clk, last_host, now, changed = 0, None, 0, 0
+        while True:
+            await RisingEdge(dut.clk)
+            now += 1
+            swclk = (int(dut.uo_out.value) >> 1) & 1
+            host = int(dut.uio_out.value) & 1 if int(dut.uio_oe.value) & 1 else None
+            if host != last_host:
+                changed = now
+            if host is not None and t.drive is not None:
+                clashes.append(now)
+            line = host if host is not None else t.drive if t.drive is not None else 1
+            if swclk and not last_clk:
+                edges.append(now)
+                setup.append(now - changed)
+                t.rise(line)
+                line = host if host is not None else t.drive if t.drive is not None else 1
+            last_clk, last_host = swclk, host
+            dut.uio_in.value = line
+
+    dut.uio_in.value = 1
+    task = cocotb.start_soon(bus())
+
+    async def clock(seq):
+        """Send a list of 0, 1 or None (released) and return the level seen in each clock."""
+        assert len(seq) % 8 == 0
+        out = []
+        for i in range(0, len(seq), 32):                    # the FIFOs hold 4 bytes
+            chunk = seq[i:i + 32]
+            pairs = [chunk[j:j + 8] for j in range(0, len(chunk), 8)]
+            await h.write(0x09, *[sum((b is not None) << k for k, b in enumerate(p)) for p in pairs])
+            await h.write(0x08, *[sum((b or 0) << k for k, b in enumerate(p)) for p in pairs])
+            got = await _drain(h, 0, len(pairs), dut)
+            assert len(got) == len(pairs), "one SWDIO byte per pair"
+            out += [(g >> k) & 1 for g in got for k in range(8)]
+        return out
+
+    def bits(v, n):
+        return [(v >> k) & 1 for k in range(n)]
+
+    def value(b):
+        return sum(x << k for k, x in enumerate(b))
+
+    def request(ap, read, addr):
+        f = ap | (read << 1) | ((addr >> 2) << 2)
+        return 1 | (f << 1) | (_parity(f) << 5) | (1 << 7)
+
+    async def access(ap, read, addr, data=0, flip=0):
+        """One transfer. Returns (ack, data), and skips the data phase unless the ACK is OK."""
+        out = await clock([0] * 4 + bits(request(ap, read, addr), 8) + [None] * 4)
+        ack = value(out[13:])
+        if ack != t.OK:
+            await clock([None] + [0] * 7)
+            return ack, None
+        if not read:
+            await clock([None] + bits(data, 32) + [_parity(data) ^ flip] + [0] * 6)
+            return ack, None
+        out = await clock([None] * 34 + [0] * 6)
+        v = value(out[:32])
+        assert out[32] == _parity(v), "read parity"
+        return ack, v
+
+    async def line_reset():
+        await clock([1] * 56 + [0] * 8)
+
+    DP, AP, W, R = 0, 1, 0, 1
+    assert request(DP, R, 0x0) == 0xA5, "the well-known DPIDR read request"
+
+    await line_reset()                                      # still in JTAG mode, so no answer
+    assert await access(DP, R, 0x0) == (0b111, None), "pull-up reads as ACK 111"
+    await clock([1] * 56 + bits(0xE79E, 16))                # JTAG-to-SWD
+    assert t.swd
+    await line_reset()
+    assert await access(DP, R, 0x0) == (t.OK, t.dpidr)
+
+    await access(DP, W, 0x4, 0x50000000)                    # power up the debug domain
+    assert await access(DP, R, 0x4) == (t.OK, 0xF0000000)
+    await access(DP, W, 0x8, 0)                             # select AP 0, bank 0
+    words = [0xDEADBEEF, 0x00000001, 0xFFFFFFFF]
+    await access(AP, W, 0x4, 0x20000000)
+    for w in words:
+        assert await access(AP, W, 0xC, w) == (t.OK, None)
+    assert t.mem == {0x20000000 + 4 * i: w for i, w in enumerate(words)}
+    await access(AP, W, 0x4, 0x20000000)
+    await access(AP, R, 0xC)                                # posted: the data comes one read later
+    got = [(await access(AP, R, 0xC))[1], (await access(AP, R, 0xC))[1], (await access(DP, R, 0xC))[1]]
+    assert got == words, f"read back {[hex(g) for g in got]}"
+
+    # the target is busy twice, and the host repeats the same request until it gets OK
+    t.busy = 2
+    acks = [(await access(AP, W, 0x4, 0x20000100))[0] for _ in range(3)]
+    assert acks == [t.WAIT, t.WAIT, t.OK] and t.tar == 0x20000100
+
+    # a data parity error faults the next AP access until ABORT clears it
+    await access(AP, W, 0xC, 0x12345678, flip=1)
+    assert 0x20000100 not in t.mem
+    assert (await access(AP, W, 0xC, 1))[0] == t.FAULT
+    assert (await access(DP, R, 0x4))[1] & t.WDATAERR
+    await access(DP, W, 0x0, 1 << 3)
+    assert (await access(AP, W, 0xC, 0x12345678))[0] == t.OK
+    assert t.mem[0x20000100] == 0x12345678
+
+    # a request with bad parity gets no answer until a line reset
+    out = await clock([0] * 4 + bits(0xA5 ^ 0x20, 8) + [None] * 4)
+    assert value(out[13:]) == 0b111 and t.log[-1] == "locked"
+    await line_reset()
+    assert await access(DP, R, 0x0) == (t.OK, t.dpidr)
+
+    gaps = [b - a for a, b in zip(edges, edges[1:])]
+    dut._log.info(f"{len(edges)} SWCLKs, period {min(gaps)} clk, setup {min(setup)} clk, log {t.log}")
+    assert not clashes, "host and target must never drive SWDIO together"
+    assert min(gaps) == 2 * HALF_CLK, "SWCLK never runs faster than clk / (2 * HALF)"
+    assert min(setup) >= HALF_CLK - 2, "SWDIO settles well before the rising edge"
+    task.kill()
