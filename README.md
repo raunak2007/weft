@@ -37,7 +37,7 @@ A bug in a chip like this can hide in the fabric, the toolchain or the protocol 
 - A formal proof shows that the configured fabric matches the synthesised netlist of each design for every input sequence. I flip bitstream bits to confirm that the proof can fail.
 - Lockstep simulation runs the fabric beside that netlist with random inputs and compares every pad on every cycle.
 - Full-chip tests load each bitstream through the host port. UART loops back to itself. Every other protocol talks to a model that I wrote from the protocol's rules.
-- The UART, SPI, I2C and JTAG tests also pass on the netlist that comes out of the layout flow. SWD is newer and has not run there yet.
+- The same tests pass for all seven designs on the netlist that comes out of the layout flow.
 
 [`docs/verification.md`](docs/verification.md) covers each layer with the bugs it found and the gaps that remain.
 

@@ -201,8 +201,8 @@ is configured over its own SPI host port and then passes the UART, SPI and I2C t
 Commit f8f5d43 passed GDS, Tiny Tapeout precheck and all 4 gate-level tests. The same
 signed-off netlist later also passed the SPI-target and I2C-target tests, 6 of 6 (run
 50371516230). The fabric hardware is unchanged; these are new bitstreams on the same chip.
-A new layout run on commit dbc893b passed GDS and precheck, and its netlist passes all 7 tests
-with JTAG included (run 51721471217). The SWD design is newer than those runs.
+A new layout run on commit dbc893b passed GDS and precheck, and its netlist passes all 8 tests
+with JTAG and SWD included (run 51721840340).
 
 ## Not done yet
 
